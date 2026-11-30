@@ -51,13 +51,23 @@ object AnsibleModuleIndex {
      * contain a dot (`ansible.builtin`, `community.general`,
      * `ansible.posix`) and module short names never do.
      */
+    private val SIMPLE_MARKUP = Regex("""\b[CIMBUOVEP]\(([^()]*)\)""")
+    private val LINK_MARKUP = Regex("""\b[LR]\(([^,()]*),[^()]*\)""")
+
+    /**
+     * Ansible's documentation markup as plain text for the popup: `C(apt-repo)` -> `apt-repo`, `L(text,url)` -> `text`,
+     * `U(url)` -> `url`. A malformed mark (`C(unclosed`) is left as it is.
+     */
+    fun plainText(description: String): String =
+        SIMPLE_MARKUP.replace(LINK_MARKUP.replace(description) { it.groupValues[1].trim() }) { it.groupValues[1] }
+
     fun parse(stream: InputStream): List<AnsibleModule> {
         val text = stream.bufferedReader(Charsets.UTF_8).readText()
         return parseJsonObject(text)
             .map { (fqcn, description) ->
                 val lastDot = fqcn.lastIndexOf('.')
                 check(lastDot > 0) { "Expected a namespaced key (namespace.module), got '$fqcn'" }
-                AnsibleModule(fqcn.substring(0, lastDot), fqcn.substring(lastDot + 1), description)
+                AnsibleModule(fqcn.substring(0, lastDot), fqcn.substring(lastDot + 1), plainText(description))
             }
             .sortedWith(compareBy({ it.namespace }, { it.shortName }))
     }

@@ -77,11 +77,21 @@ class AnsibleRoleGotoDeclarationHandler(
             }
         }
 
-        // Shape 2: `include_role:\n  name: <caret>foo` / `import_role:\n  name: <caret>foo`.
         val keyValue = PsiTreeUtil.getParentOfType(scalar, YAMLKeyValue::class.java, false)
-        if (keyValue != null && keyValue.value == scalar && keyValue.keyText == "name") {
+        if (keyValue == null || keyValue.value != scalar) return null
+
+        // Shape 2: `include_role:\n  name: <caret>foo`, short or fully qualified (`ansible.builtin.import_role`).
+        if (keyValue.keyText == "name") {
             val moduleKey = PsiTreeUtil.getParentOfType(keyValue, YAMLKeyValue::class.java)
-            if (moduleKey?.keyText == "include_role" || moduleKey?.keyText == "import_role") {
+            if (moduleKey?.keyText in ROLE_MODULES) {
+                return scalar.textValue.takeIf { it.isNotBlank() }
+            }
+        }
+
+        // Shape 3: the dict form of a `roles:` entry, `- role: <caret>foo` (block or flow `{ role: foo }`).
+        if (keyValue.keyText == "role" || keyValue.keyText == "name") {
+            val item = keyValue.parentMapping?.parent as? YAMLSequenceItem
+            if (item != null && PsiTreeUtil.getParentOfType(item, YAMLKeyValue::class.java)?.keyText == "roles") {
                 return scalar.textValue.takeIf { it.isNotBlank() }
             }
         }
@@ -108,6 +118,8 @@ class AnsibleRoleGotoDeclarationHandler(
      * can't loop forever.
      */
     private fun findRoleTasksMain(from: VirtualFile, roleName: String): VirtualFile? {
+        // A role name is one folder under roles/: never a path that could leave it.
+        if (roleName == "." || roleName == ".." || roleName.any { it == '/' || it == '\\' || it == ':' }) return null
         var dir: VirtualFile? = from.parent
         var depth = 0
         while (dir != null && depth < MAX_ANCESTOR_DEPTH) {
@@ -121,6 +133,12 @@ class AnsibleRoleGotoDeclarationHandler(
     }
 
     private companion object {
+        val ROLE_MODULES = setOf(
+            "include_role", "import_role",
+            "ansible.builtin.include_role", "ansible.builtin.import_role",
+            "ansible.legacy.include_role", "ansible.legacy.import_role",
+        )
+
         /** Generous ceiling for how many directories up to search for `roles/` -- real playbook trees never nest this deep. */
         const val MAX_ANCESTOR_DEPTH = 32
     }

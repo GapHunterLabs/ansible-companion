@@ -3,6 +3,7 @@ package dev.gaphunter.ansiblecompanion.completion
 import com.intellij.psi.PsiElement
 import com.intellij.psi.util.PsiTreeUtil
 import org.jetbrains.yaml.psi.YAMLKeyValue
+import org.jetbrains.yaml.psi.YAMLMapping
 import org.jetbrains.yaml.psi.YAMLSequenceItem
 
 /**
@@ -21,8 +22,13 @@ import org.jetbrains.yaml.psi.YAMLSequenceItem
  * outer key (e.g. `copy`) and finds position inside *its* value.
  */
 object YamlKeyPositionDetector {
+    private val PLAY_ONLY_KEYS = setOf("hosts", "import_playbook", "ansible.builtin.import_playbook")
+
     fun isCompletingTopLevelTaskKey(position: PsiElement): Boolean {
         val sequenceItem = PsiTreeUtil.getParentOfType(position, YAMLSequenceItem::class.java, false) ?: return false
+        // A play (`- hosts: all`) isn't a task: its own keys are play keywords, never modules.
+        val siblings = (sequenceItem.value as? YAMLMapping)?.keyValues.orEmpty()
+        if (siblings.any { it.keyText in PLAY_ONLY_KEYS && !PsiTreeUtil.isAncestor(it, position, false) }) return false
         var element: PsiElement? = position
         while (element != null && element != sequenceItem) {
             if (element is YAMLKeyValue) {
