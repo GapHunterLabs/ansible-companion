@@ -1,9 +1,9 @@
 package dev.gaphunter.ansiblecompanion.detection
 
 /**
- * Addresses complaint #1 from out/evidence_7792.md: the leading free
- * plugin claims EVERY .yml/.yaml file as Ansible and breaks Kubernetes,
- * Helm, Cloudformation, and Docker-compose in the process.
+ * Claims only files that are Ansible. Treating every .yml/.yaml file as
+ * Ansible breaks Kubernetes, Helm, CloudFormation and Docker Compose
+ * files, which share the extension.
  *
  * Pure, deliberately testable logic (no VirtualFile/PSI) so it can be
  * validated with plain JUnit without spinning up the platform. Wired to

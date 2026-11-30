@@ -7,10 +7,8 @@ import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Verdict's "don't break" #1: integrated vault editing, including
- * ANSIBLE_VAULT_PASSWORD_FILE as a script (see Ansible Vault Editor,
- * out/evidence_14278.md, 86% reviews >=4 stars — the most valued of the
- * four incumbents).
+ * Ansible Vault encryption and decryption inside the editor, with the
+ * password asked in a dialog.
  *
  * Reimplements the 1.1/AES256 format with javax.crypto (JDK, no new
  * dependencies) instead of shelling out to the `ansible-vault` CLI.

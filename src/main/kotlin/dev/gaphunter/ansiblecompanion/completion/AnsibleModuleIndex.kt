@@ -5,10 +5,9 @@ import java.io.InputStream
 /**
  * Static, bundled index of module names + short descriptions -> no
  * dependency on Node, a language server, or a real Ansible/Python
- * install to offer FQCN-aware completion (complaint #2). This directly
- * replaces the abandoned LSP4IJ/ansible-language-server approach (see
- * the README in this folder for why): that server refuses to actually
- * run outside WSL on Windows and shells out to `ansible`,
+ * install to offer FQCN-aware completion. This replaces an
+ * ansible-language-server (LSP4IJ) approach that was dropped: that server
+ * refuses to run outside WSL on Windows and shells out to `ansible`,
  * `ansible-lint`, `ansible-config` for exactly this kind of data — none
  * of which work for this plugin's real users. This index is just data,
  * fetched once from each module's DOCUMENTATION docstring in the real

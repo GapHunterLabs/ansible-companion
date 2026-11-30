@@ -12,7 +12,7 @@ import dev.gaphunter.ansiblecompanion.licensing.LicenseCache
 
 /**
  * Highlights `{{ }}`/`{% %}`/`{# #}` Jinja2 regions inside Ansible YAML
- * scalars (complaint #3, the paid v0.2 feature) using
+ * scalars (a Pro feature) using
  * [JinjaExpressionDetector]'s pure text scan -- no real Jinja2 engine,
  * no dependency on Python/Ansible being installed.
  *

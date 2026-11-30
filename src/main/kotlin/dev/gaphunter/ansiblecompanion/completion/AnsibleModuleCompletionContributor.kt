@@ -13,10 +13,10 @@ import dev.gaphunter.ansiblecompanion.licensing.ProGate
 
 /**
  * FQCN-aware completion (`ansible.builtin.*`, `community.general.*`,
- * `ansible.posix.*`), the paid v0.2 feature. Deliberately built as a
+ * `ansible.posix.*`), a Pro feature. Deliberately built as a
  * static bundled index (AnsibleModuleIndex)
- * instead of wrapping `ansible-language-server` via LSP4IJ -- see this
- * folder's README for why that approach was abandoned (the language
+ * instead of wrapping `ansible-language-server` via LSP4IJ, which was
+ * dropped (the language
  * server refuses to run outside WSL on Windows and shells out to real
  * `ansible`/`ansible-lint` for exactly this data).
  *

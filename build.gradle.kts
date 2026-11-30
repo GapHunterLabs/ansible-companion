@@ -14,10 +14,9 @@ dependencies {
     intellijPlatform {
         intellijIdea("2025.2.6.2")
 
-        // v0.2.0 adds FQCN-aware completion + Jinja2 highlighting, both
-        // built on top of the bundled YAML plugin's PSI (YAMLKeyValue,
-        // AnsibleYamlFileType extends YAMLFileType). See
-        // future/v0.2-ansible-completion/README.md for the full history.
+        // FQCN-aware completion and Jinja2 highlighting are built on the
+        // bundled YAML plugin's PSI (YAMLKeyValue; AnsibleYamlFileType
+        // extends YAMLFileType).
         bundledPlugin("org.jetbrains.plugins.yaml")
 
         testFramework(TestFrameworkType.Platform)

@@ -1,8 +1,7 @@
 # Known issues log — Ansible Companion
 
 Real bugs found during development/verification, with root cause and fix.
-Not a TODO list — see `future/v0.2-ansible-completion/README.md` for
-pending work.
+Not a TODO list.
 
 ## Round 1 (2026-07-30) — `AnsibleFileTypeOverrider` infinite recursion via `contentsToByteArray()`
 

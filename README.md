@@ -13,24 +13,22 @@ Each feature on its own:
 
 ## Why it exists
 
-Born from real evidence in JetBrains Marketplace reviews, not assumptions:
-this niche's incumbents (paid and free) have concrete, repeated complaints
-about price, YAML they shouldn't touch, and badly parsed Jinja2. Vault
-encrypt/decrypt in particular is one of the features users value most in
-the paid incumbent — and one of the few pieces that can be built without
-depending on an external language server.
+I built it around problems Ansible users report again and again in
+IntelliJ-based IDEs: plugins that claim YAML files they shouldn't touch,
+badly parsed Jinja2, and Vault work that needs a terminal. Everything here
+runs inside the IDE, with no language server and no Ansible install.
 
 ## Why reimplemented, not the `ansible-vault` CLI
 
 Ansible **does not run on native Windows** (`ansible-core` fails to import
-`fcntl`/`os.get_blocking`, both POSIX-only) — and a good share of this
+`fcntl`/`os.get_blocking`, both POSIX-only), and a good share of this
 plugin's real users are on Windows precisely because that's why they need
 IntelliJ/PyCharm to edit Ansible in the first place, not a Linux VM with
 vim. Asking them to install `ansible-vault` as a prerequisite isn't a way
 out.
 
 `AnsibleVaultCipher` reimplements the 1.1/AES256 format with the JDK's own
-`javax.crypto` — zero new dependencies. Verified against the real test
+`javax.crypto`, with zero new dependencies. Verified against the real test
 vector from `ansible/ansible`'s own test suite
 (`test/units/parsing/vault/test_vault.py`) and against a real platform test
 (`BasePlatformTestCase`) that confirms the encrypt→decrypt round-trip on a
@@ -41,9 +39,9 @@ real editor.
 ![Encrypt an Ansible Vault file directly in the editor](docs/media/03-vault.gif)
 
 Select text in the editor → right-click:
-- **Encrypt Selection as Ansible Vault** — asks for a password, replaces
+- **Encrypt Selection as Ansible Vault**: asks for a password, replaces
   the selection with a `$ANSIBLE_VAULT;1.1;AES256` block.
-- **Decrypt Ansible Vault Selection** — on an already-encrypted block, asks
+- **Decrypt Ansible Vault Selection**: on an already-encrypted block, asks
   for the password and replaces it with the plain text.
 
 The password is never saved or cached between uses.
@@ -66,7 +64,7 @@ supported version; **Fix all in file** rewrites the whole file).
 
 Checked inside `{{ }}`/`{% %}` and in the value of `when`, `failed_when`,
 `changed_when`, `until` and `that`. Only names that are gathered facts are
-reported — connection settings and magic variables (`ansible_host`,
+reported. Connection settings and magic variables (`ansible_host`,
 `ansible_user`, `ansible_python_interpreter`, `ansible_check_mode`,
 `ansible_play_hosts`, ...) keep working and are never touched. Text inside
 a quoted string in an expression and variables reached through another
@@ -76,68 +74,72 @@ turned off or given another severity.
 
 ## Ansible Companion Pro
 
-- FQCN-aware completion — `ansible.builtin.*` (69 modules),
+- FQCN-aware completion: `ansible.builtin.*` (69 modules),
   `community.general.*` (566 modules), and `ansible.posix.*` (14
   modules), 649 total.
 - Jinja2 (`{{ }}`/`{% %}`/`{# #}`) syntax highlighting inside Ansible
   YAML.
-- Ctrl+Click / Ctrl+B navigation from a role reference (`roles:` list
-  entry, or `include_role`/`import_role`'s `name:`) to that role's
+- Ctrl+Click / Ctrl+B navigation from a role reference (a `roles:` entry,
+  as a plain name or as `- role: name`, or the `name:` of `include_role`/
+  `import_role`, short or fully qualified) to that role's
   `tasks/main.yml`.
-- **Security hygiene checks** — static, no `ansible-lint`/`ansible-core`
+- **Security hygiene checks**: static, no `ansible-lint`/`ansible-core`
   binary required (works natively on Windows).
 
   Package, checkout and content safety:
   - A package manager task (`apt`, `dnf`, `yum`, `package`, `pip`, `npm`,
-    ...) with `state: latest` — it upgrades on every run, so the play's
+    ...) with `state: latest`: it upgrades on every run, so the play's
     result depends on when it runs. Allowed with `update_only: true`
     (dnf/yum) or `only_upgrade: true` (apt).
-  - A `git` task with `version: HEAD` (or `hg` with `revision: tip`) —
+  - A `git` task with `version: HEAD` (or `hg` with `revision: tip`):
     two runs can deploy different code; pin a tag or a commit.
-  - `copy` with a dict or list as `content` — written out through an
+  - `copy` with a dict or list as `content`: written out through an
     undocumented implicit conversion; convert it explicitly
     (`content: "{{ value | to_json }}"`).
 
   Secret exposure:
   - A task sets a password-shaped argument (`user.password`,
-    `mysql_user.password`, `uri.password`, etc.) without `no_log` —
+    `mysql_user.password`, `uri.password`, etc.) without `no_log`:
     the value can end up in console/CI logs (CVE-2021-20191).
   - `include_vars` loads a file whose name looks vault/secret-shaped
-    (contains `vault` or `secret`) without `no_log` — including the
+    (contains `vault` or `secret`) without `no_log`, including the
     free-form style `include_vars: secrets/prod.vault.yml`
     (CVE-2024-8775).
-  - `validate_certs: false`/`no` hardcoded on a task.
+  - `validate_certs` turned off on a task (`false`, `no`, `off`, `0`...).
 
   File and shell hygiene:
   - A module that creates a file or directory (`copy`, `template`,
     `file` with `state: directory`/`touch`, `get_url`, `assemble`,
     `archive`, and `lineinfile`/`blockinfile`/`ini_file`/`htpasswd`
-    when they'll create the file) without an explicit `mode` — the
+    when they'll create the file) without an explicit `mode`: the
     result depends on the remote host's umask. Not flagged for
     `state: absent`/`link`/`hard`, `recurse`, or `file` with its
     default state (which only modifies an existing path).
-  - An unquoted `mode: 755` — YAML reads it as the decimal number 755,
+  - An unquoted `mode: 755`: YAML reads it as the decimal number 755,
     which sets permissions 01363, not 0755. Only reported when the
     resulting permissions are actually nonsensical (`mode: 420` is
     exactly 0644 and isn't flagged); quoted and leading-zero values
     never are.
-  - A `shell` pipeline without `set -o pipefail` — if any command
+  - A `shell` pipeline without `set -o pipefail`: if any command
     before the last one fails, the task still reports success. `||`,
-    Jinja filters (`{{ x | default('y') }}`), and a `|` inside quotes
-    (`grep -E 'a|b'`) aren't treated as pipes; `command` tasks and
-    tasks with `ignore_errors` aren't checked.
+    Jinja filters (`{{ x | default('y') }}`), a `|` inside quotes
+    (`grep -E 'a|b'`) and one in a shell comment aren't treated as
+    pipes; `command` tasks and tasks with `ignore_errors` aren't
+    checked.
 
   `no_log` set on an enclosing `block:`/`rescue:`/`always:` protects
   the tasks inside it, same as real Ansible. Arguments given through a
-  task's `args:` are read too. Known limitations, by design: the
-  vault/secret check is a filename heuristic (a differently-named
-  vault file won't be flagged), inheritance is only resolved within
-  the same file — a play-level or role-level `no_log` won't be picked
-  up — and free-form `key=value` arguments (`copy: src=a dest=b`)
-  aren't parsed.
+  task's `args:` or in the old `key=value` style (`git: repo=x
+  version=HEAD`) are read too, and booleans are read with every
+  spelling Ansible accepts (`yes`, `on`, `1`, `true`...). Known
+  limitations, by design: the vault/secret check is a filename
+  heuristic (a differently-named vault file won't be flagged),
+  inheritance is only resolved within the same file (a play-level or
+  role-level `no_log` won't be picked up), and the file permissions
+  check skips tasks written in the `key=value` style.
 
-  Where each check comes from — this isn't a reimplementation of
-  `ansible-lint`:
+  Where each check comes from (this isn't a reimplementation of
+  `ansible-lint`):
   - `no_log` + password → `ansible-lint`'s `no-log-password` (opt-in,
     tagged `security`).
   - File permissions, unquoted octal mode, shell pipefail →
@@ -151,16 +153,15 @@ turned off or given another severity.
     and `avoid-implicit[copy-content]`, which complete its `safety`
     profile. `state: latest` is fine with `update_only: true` (dnf/yum)
     or `only_upgrade: true` (apt); only an explicit `HEAD`/`tip` is
-    reported, not an omitted version; the old `key=value` style is read
-    for package tasks.
+    reported, not an omitted version.
   - Vault-shaped `include_vars` → backed by CVE-2024-8775; there's no
     `ansible-lint` equivalent.
   - `validate_certs` → this plugin's own addition.
 
 All available as an optional paid tier, together with the ansible-core
-2.20 migration check above (file-type detection that doesn't hijack
-Kubernetes/Helm/Docker-compose YAML — the free tier's own detection
-already covers that). Vault encrypt/decrypt above stays free forever.
+2.20 migration check above. Vault encrypt/decrypt and the file-type
+detection that leaves Kubernetes, Helm and Docker Compose YAML alone stay
+free.
 
 Multi-environment variable preview isn't built yet.
 
@@ -177,6 +178,10 @@ page. JetBrains Marketplace handles checkout and license management.
 - **Security vulnerabilities:** report privately as described in [SECURITY.md](SECURITY.md), not in a public issue.
 - **Privacy and network behavior:** [PRIVACY.md](PRIVACY.md)
 
+## Support this project
+
+If this tool saved you time, a star on GitHub helps other developers find it: https://github.com/GapHunterLabs/ansible-companion
+
 ## Development
 
 ```
@@ -186,7 +191,7 @@ page. JetBrains Marketplace handles checkout and license management.
 ```
 
 `runIde` (spins up a full IntelliJ instance) is reserved for occasional
-verification, not the everyday loop — to test editor actions, a platform
+verification, not the everyday loop. To test editor actions, a platform
 test (`BasePlatformTestCase`, see
 `src/test/kotlin/.../vault/VaultEditorOpsTest.kt`) is faster and doesn't
 depend on mouse clicks.

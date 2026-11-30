@@ -1,15 +1,14 @@
 package dev.gaphunter.ansiblecompanion.completion
 
 /**
- * Addresses complaint #3 (badly parsed Jinja2): finds `{{ }}`/`{% %}`/
+ * Finds `{{ }}`/`{% %}`/
  * `{# #}` regions inside a chunk of YAML scalar text, purely as text --
  * no dependency on a real Jinja2 engine or Python. Deliberately does not
  * try to understand Jinja2 grammar beyond delimiter matching (no
  * expression parsing, no filter/tag validation) -- that would need a
  * real Jinja2 parser; this only has to tell the difference between
  * template syntax and plain YAML so the two can be highlighted
- * differently and grossly malformed template blocks can be flagged,
- * which is what the incumbent's YAML parser gets wrong.
+ * differently and grossly malformed template blocks can be flagged.
  *
  * Pure and testable on purpose (no PSI/VirtualFile), same split as
  * AnsibleFileDetector -> JinjaHighlightingAnnotator wires this to the

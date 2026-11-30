@@ -4,6 +4,46 @@
 
 ## [Unreleased]
 
+## [2026.6.1]
+
+### Fixed
+
+- **Pro features stay Pro while the IDE starts.** Module completion, Jinja2
+  highlighting, the safety checks and role navigation are offered only once
+  the license is confirmed, not while the IDE's license service is still
+  loading.
+- **Ansible detection leaves other YAML alone.** Kubernetes Ingress files,
+  Docker Compose files with `extra_hosts`, Taskfiles, GitLab CI and
+  Concourse pipelines, and files with a commented-out `hosts:` are no
+  longer opened as Ansible. Upper-case `.YML`/`.YAML` files and playbooks
+  after a long comment header are recognized.
+- **Safety checks read Ansible the way Ansible does.** Every boolean
+  spelling Ansible accepts counts (`on`, `1`, `y`, `t`, `off`, `0`...), for
+  `no_log`, `validate_certs`, `update_only`/`only_upgrade` and `create`.
+  Arguments written as `key=value` (`git: repo=... version=HEAD`,
+  `user: name=x password=...`) are checked too. A `|` after an escaped
+  quote or inside a shell comment is no longer reported as a pipeline.
+- **Jinja2 warnings.** No false warnings for nested YAML mappings
+  (`{a: {b: 1}}`), a `}}` inside a quoted string, or `{% raw %}` blocks.
+- **Migration check.** Per-interface facts (`ansible_eth0`,
+  `ansible_ens192`, `ansible_lo`...) are found, and a fact after an
+  escaped quote in a double-quoted value is no longer missed.
+- **Role navigation.** Ctrl+Click works with
+  `ansible.builtin.include_role`/`import_role` and with
+  `- role: nginx` entries under `roles:`.
+- **Ansible Vault.** An empty password, or a vault block that is cut short
+  or edited by hand, shows a clear message instead of an IDE error.
+  Decryption refuses an empty password, like encryption already did.
+- Module descriptions in the completion popup no longer show
+  documentation markup such as `C(apt-repo)`, and the keys of a play
+  (`hosts`) no longer get module suggestions.
+- The rating prompt counts Vault operations correctly when several
+  finish at the same time.
+
+### Changed
+
+- New plugin icon.
+
 ## [2026.6.0]
 
 ### Changed
@@ -143,9 +183,7 @@
   digits with the plugin's own version (`release-version=20261` only
   validates against a plugin version starting `2026.1`), confirmed by
   a real local `verifyPlugin` failure, not assumed from documentation
-  alone. This is the only plugin in the Gap Hunter Labs catalog on
-  this scheme — the other 19 aren't enrolled in Paid/Freemium and keep
-  semver unchanged.
+  alone.
 
 ### Added
 
@@ -264,7 +302,8 @@
   YAML.
 - Role support, multi-environment variable preview.
 
-[Unreleased]: https://github.com/GapHunterLabs/ansible-companion/compare/2026.6.0...HEAD
+[Unreleased]: https://github.com/GapHunterLabs/ansible-companion/compare/2026.6.1...HEAD
+[2026.6.1]: https://github.com/GapHunterLabs/ansible-companion/compare/2026.6.0...2026.6.1
 [2026.6.0]: https://github.com/GapHunterLabs/ansible-companion/compare/2026.5.0...2026.6.0
 [2026.5.0]: https://github.com/GapHunterLabs/ansible-companion/compare/2026.4.0...2026.5.0
 [2026.4.0]: https://github.com/GapHunterLabs/ansible-companion/compare/2026.3.0...2026.4.0
