@@ -30,7 +30,6 @@ object PackageLatestDetector {
 
     /** module short name -> the parameter that makes `state: latest` safe. */
     private val SAFEGUARD_PARAMETER = mapOf("dnf" to "update_only", "dnf5" to "update_only", "yum" to "update_only", "apt" to "only_upgrade")
-    private val TRUTHY = setOf("true", "yes", "on", "1")
 
     fun check(task: AnsibleTask, @Suppress("UNUSED_PARAMETER") noLogInherited: Boolean): SecurityFinding? {
         val module = task.moduleName ?: return null
@@ -41,7 +40,7 @@ object PackageLatestDetector {
         val state = argument(task, "state")?.trim()?.lowercase() ?: return null
         if (state != "latest") return null
         val safeguard = SAFEGUARD_PARAMETER[shortName]
-        if (safeguard != null && argument(task, safeguard)?.trim()?.lowercase() in TRUTHY) return null
+        if (safeguard != null && AnsibleBoolean.parse(argument(task, safeguard)) == true) return null
 
         val safe = when (safeguard) {
             null -> "pin a version with state: present"

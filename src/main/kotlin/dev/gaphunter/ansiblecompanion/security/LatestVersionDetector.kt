@@ -16,7 +16,6 @@ object LatestVersionDetector {
 
     fun check(task: AnsibleTask, @Suppress("UNUSED_PARAMETER") noLogInherited: Boolean): SecurityFinding? {
         val module = task.moduleName ?: return null
-        if (task.moduleFreeForm != null) return null
         return when (module) {
             in GIT -> if (task.parameters["version"]?.trim() == "HEAD") {
                 SecurityFinding(

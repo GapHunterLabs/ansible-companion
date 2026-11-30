@@ -22,7 +22,10 @@ package dev.gaphunter.ansiblecompanion.security
 object RiskyShellPipeDetector {
     private val SHELL_MODULES = setOf("ansible.builtin.shell", "shell")
     private val JINJA = Regex("""\{\{.*?\}\}|\{%.*?%\}""", RegexOption.DOT_MATCHES_ALL)
-    private val QUOTED_LITERAL = Regex("""'[^']*'|"[^"]*"""")
+    /** A double-quoted string may hold `\"`; a single-quoted one can't hold any escape in a POSIX shell. */
+    private val QUOTED_LITERAL = Regex("""'[^']*'|"(?:[^"\\]|\\.)*"""")
+    /** A shell comment: `#` at the start of a word, to the end of the line (quotes are gone by then). */
+    private val COMMENT = Regex("""(?m)(?:^|\s)#.*$""")
     private val PIPE = Regex("""(?<!\|)\|(?!\|)""")
     private val PIPEFAIL = Regex("""\bset\b[^\n]*[-+][A-Za-z]*o\s*pipefail""")
 
@@ -35,7 +38,7 @@ object RiskyShellPipeDetector {
 
         val withoutJinja = JINJA.replace(command, "")
         if (PIPEFAIL.containsMatchIn(withoutJinja)) return null
-        if (!PIPE.containsMatchIn(QUOTED_LITERAL.replace(withoutJinja, ""))) return null
+        if (!PIPE.containsMatchIn(COMMENT.replace(QUOTED_LITERAL.replace(withoutJinja, ""), ""))) return null
         return SecurityFinding(
             "RISKY_SHELL_PIPE",
             "This shell pipeline doesn't set pipefail -- if any command before the last one fails, the task still reports success. Add 'set -o pipefail' (bash).",
