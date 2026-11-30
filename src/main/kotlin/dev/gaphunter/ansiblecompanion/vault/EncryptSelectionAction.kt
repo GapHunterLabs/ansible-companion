@@ -15,9 +15,9 @@ class EncryptSelectionAction : AnAction() {
             return
         }
 
-        val dialog = VaultPasswordDialog("Encrypt as Ansible Vault")
-        if (!dialog.showAndGet()) return
-        val password = String(dialog.password())
+        val chars = VaultPasswordPrompt.ask("Encrypt as Ansible Vault") ?: return
+        val password = String(chars)
+        chars.fill('\u0000')
         if (password.isEmpty()) {
             Messages.showWarningDialog("Password cannot be empty.", "Ansible Vault")
             return

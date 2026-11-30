@@ -6,7 +6,7 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiManager
 import com.intellij.psi.util.PsiTreeUtil
-import dev.gaphunter.ansiblecompanion.completion.CheckLicense
+import dev.gaphunter.ansiblecompanion.licensing.ProGate
 import org.jetbrains.yaml.psi.YAMLKeyValue
 import org.jetbrains.yaml.psi.YAMLScalar
 import org.jetbrains.yaml.psi.YAMLSequenceItem
@@ -44,7 +44,7 @@ import org.jetbrains.yaml.psi.YAMLSequenceItem
  * case), so the simpler direct approach is enough.
  */
 class AnsibleRoleGotoDeclarationHandler(
-    private val isLicensed: () -> Boolean = { CheckLicense.isLicensed() == true },
+    private val isLicensed: () -> Boolean = { ProGate.licensed() },
 ) : GotoDeclarationHandler {
     override fun getGotoDeclarationTargets(sourceElement: PsiElement?, offset: Int, editor: Editor): Array<PsiElement>? {
         if (sourceElement == null || !isLicensed()) return null

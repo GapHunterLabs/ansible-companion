@@ -31,3 +31,15 @@ class VaultPasswordDialog(title: String) : DialogWrapper(true) {
 
     fun password(): CharArray = field.password
 }
+
+/**
+ * How the actions ask for the password: the dialog, or `null` when it is cancelled. Replaceable in tests, where a
+ * modal dialog can't be driven.
+ */
+object VaultPasswordPrompt {
+    @Volatile
+    var ask: (title: String) -> CharArray? = { title ->
+        val dialog = VaultPasswordDialog(title)
+        if (dialog.showAndGet()) dialog.password() else null
+    }
+}

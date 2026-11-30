@@ -1,0 +1,46 @@
+package dev.gaphunter.ansiblecompanion.detection
+
+import com.intellij.testFramework.fixtures.BasePlatformTestCase
+
+/** The overrider on real virtual files: what it reads, what it never claims, and that odd files can't break it. */
+class AnsibleFileTypeOverriderTest : BasePlatformTestCase() {
+    private val overrider = AnsibleFileTypeOverrider()
+
+    private fun typeOf(path: String, text: String) = overrider.getOverriddenFileType(myFixture.addFileToProject(path, text).virtualFile)
+
+    fun `test the path alone claims a role task file`() {
+        assertSame(AnsibleYamlFileType, typeOf("roles/web/tasks/main.yml", ""))
+    }
+
+    fun `test a playbook outside the known folders is claimed by its content`() {
+        assertSame(AnsibleYamlFileType, typeOf("site.yml", "- hosts: all\n  roles:\n    - web\n"))
+    }
+
+    fun `test other yaml and other files are left alone`() {
+        assertNull(typeOf("k8s/pod.yaml", "apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\n"))
+        assertNull(typeOf("notes.txt", "- hosts: all\n"))
+        assertNull(typeOf("empty.yml", ""))
+    }
+
+    fun `test a binary file named yml doesn't break it`() {
+        val file = myFixture.tempDirFixture.createFile("blob.yml")
+        com.intellij.openapi.application.WriteAction.runAndWait<Throwable> {
+            file.setBinaryContent(ByteArray(10_000) { (it * 31).toByte() })
+        }
+        assertNull(overrider.getOverriddenFileType(file))
+    }
+
+    /** It reads the first 4096 bytes only: a signal after that isn't seen. Documented limit, not a promise. */
+    fun `test only the head of the file is read`() {
+        val head = "# " + "x".repeat(4_200) + "\n"
+        assertNull(typeOf("late.yml", head + "- hosts: all\n  roles:\n    - web\n"))
+    }
+
+    /** The 4096-byte cut can fall inside a multi-byte character; that must not break the read. */
+    fun `test a cut in the middle of a utf-8 character`() {
+        val head = "- hosts: all\n  roles:\n    - web\n# "
+        val text = head + "x".repeat(4095 - head.length) + "\u00f1\u00f1 \ud83d\ude80\n"
+        assertSame(AnsibleYamlFileType, typeOf("cut.yml", text))
+        assertNull(typeOf("cut2.yml", "# " + "x".repeat(4093) + "\u00f1\n- hosts: all\n  roles:\n    - web\n"))
+    }
+}

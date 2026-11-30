@@ -4,35 +4,13 @@ import com.intellij.lang.annotation.AnnotationHolder
 import com.intellij.lang.annotation.Annotator
 import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.psi.PsiElement
-import dev.gaphunter.ansiblecompanion.completion.CheckLicense
+import dev.gaphunter.ansiblecompanion.licensing.LicenseCache
 import dev.gaphunter.ansiblecompanion.detection.AnsibleFileDetector
 import org.jetbrains.yaml.psi.YAMLKeyValue
 import org.jetbrains.yaml.psi.YAMLSequence
 import org.jetbrains.yaml.psi.YAMLSequenceItem
 
 private val TASK_LIST_OWNER_KEYS = setOf("tasks", "handlers", "pre_tasks", "post_tasks", "block", "rescue", "always")
-
-/**
- * `LicensingFacade` calls aren't free -- same 60s-TTL cache pattern
- * already used by `JinjaHighlightingAnnotator`'s `LicenseCache`,
- * duplicated here rather than shared: it's a few lines, and a shared
- * cache object across two unrelated Annotators would couple their
- * re-check timing for no real benefit.
- */
-private object SecurityLicenseCache {
-    private const val TTL_MS = 60_000L
-    private var cachedValue: Boolean = false
-    private var lastCheckedAtMs: Long = 0L
-
-    fun isLicensedNow(): Boolean {
-        val now = System.currentTimeMillis()
-        if (now - lastCheckedAtMs > TTL_MS) {
-            cachedValue = CheckLicense.isLicensed() == true
-            lastCheckedAtMs = now
-        }
-        return cachedValue
-    }
-}
 
 /**
  * Ansible Companion Pro: static secret/permission hygiene checks on
@@ -64,7 +42,7 @@ class AnsibleSecurityAnnotator : Annotator {
             return
         }
 
-        if (!SecurityLicenseCache.isLicensedNow()) return
+        if (!LicenseCache.isLicensedNow()) return
 
         val (anchor, findings) = computeFindings(sequenceItem, isBareRoleTasksFile(virtualFile.path)) ?: return
         for (finding in findings) {
