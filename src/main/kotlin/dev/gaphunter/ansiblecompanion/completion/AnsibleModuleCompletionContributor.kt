@@ -9,17 +9,18 @@ import com.intellij.codeInsight.lookup.LookupElementBuilder
 import com.intellij.patterns.PlatformPatterns
 import com.intellij.util.ProcessingContext
 import dev.gaphunter.ansiblecompanion.detection.AnsibleFileDetector
+import dev.gaphunter.ansiblecompanion.licensing.ProGate
 
 /**
  * FQCN-aware completion (`ansible.builtin.*`, `community.general.*`,
- * `ansible.posix.*`), the paid v0.2 feature. Deliberately built as a
+ * `ansible.posix.*`), a Pro feature. Deliberately built as a
  * static bundled index (AnsibleModuleIndex)
- * instead of wrapping `ansible-language-server` via LSP4IJ -- see this
- * folder's README for why that approach was abandoned (the language
+ * instead of wrapping `ansible-language-server` via LSP4IJ, which was
+ * dropped (the language
  * server refuses to run outside WSL on Windows and shells out to real
  * `ansible`/`ansible-lint` for exactly this data).
  *
- * Gated behind CheckLicense.isLicensed(): unlicensed users get a single
+ * Gated behind ProGate.licensed() (fail-closed): unlicensed users get a single
  * upsell item instead of the real completions, rather than either a
  * silent no-op or blocking the whole editor -- consistent with how most
  * freemium IntelliJ plugins surface their paid tier.
@@ -69,7 +70,7 @@ class AnsibleModuleCompletionContributor : CompletionContributor() {
                     // "ansible.builtin." WITH the trailing dot -- so the
                     // upsell item's lookup string must also include it
                     // (module.fqcn already does: "ansible.builtin.$shortName").
-                    if (CheckLicense.isLicensed() == false) {
+                    if (!ProGate.licensed()) {
                         result.addElement(upsellLookupElement(result.prefixMatcher.prefix))
                         return
                     }

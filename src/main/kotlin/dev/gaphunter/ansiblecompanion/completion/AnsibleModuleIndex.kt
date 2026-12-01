@@ -5,10 +5,9 @@ import java.io.InputStream
 /**
  * Static, bundled index of module names + short descriptions -> no
  * dependency on Node, a language server, or a real Ansible/Python
- * install to offer FQCN-aware completion (complaint #2). This directly
- * replaces the abandoned LSP4IJ/ansible-language-server approach (see
- * the README in this folder for why): that server refuses to actually
- * run outside WSL on Windows and shells out to `ansible`,
+ * install to offer FQCN-aware completion. This replaces an
+ * ansible-language-server (LSP4IJ) approach that was dropped: that server
+ * refuses to run outside WSL on Windows and shells out to `ansible`,
  * `ansible-lint`, `ansible-config` for exactly this kind of data — none
  * of which work for this plugin's real users. This index is just data,
  * fetched once from each module's DOCUMENTATION docstring in the real
@@ -51,13 +50,23 @@ object AnsibleModuleIndex {
      * contain a dot (`ansible.builtin`, `community.general`,
      * `ansible.posix`) and module short names never do.
      */
+    private val SIMPLE_MARKUP = Regex("""\b[CIMBUOVEP]\(([^()]*)\)""")
+    private val LINK_MARKUP = Regex("""\b[LR]\(([^,()]*),[^()]*\)""")
+
+    /**
+     * Ansible's documentation markup as plain text for the popup: `C(apt-repo)` -> `apt-repo`, `L(text,url)` -> `text`,
+     * `U(url)` -> `url`. A malformed mark (`C(unclosed`) is left as it is.
+     */
+    fun plainText(description: String): String =
+        SIMPLE_MARKUP.replace(LINK_MARKUP.replace(description) { it.groupValues[1].trim() }) { it.groupValues[1] }
+
     fun parse(stream: InputStream): List<AnsibleModule> {
         val text = stream.bufferedReader(Charsets.UTF_8).readText()
         return parseJsonObject(text)
             .map { (fqcn, description) ->
                 val lastDot = fqcn.lastIndexOf('.')
                 check(lastDot > 0) { "Expected a namespaced key (namespace.module), got '$fqcn'" }
-                AnsibleModule(fqcn.substring(0, lastDot), fqcn.substring(lastDot + 1), description)
+                AnsibleModule(fqcn.substring(0, lastDot), fqcn.substring(lastDot + 1), plainText(description))
             }
             .sortedWith(compareBy({ it.namespace }, { it.shortName }))
     }

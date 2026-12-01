@@ -44,11 +44,14 @@ object ReviewPrompt {
 
     /**
      * Call this once per real, successful Vault encrypt/decrypt
-     * operation. Safe to call on any thread.
+     * operation. Safe to call on any thread: the read-increment-write of
+     * the counter is synchronized, so operations finishing at the same
+     * time each count once and the prompt shows once.
      *
      * A no-op if [ApplicationManager.getApplication] is null (a plain-
      * JUnit unit test calling this path outside the platform).
      */
+    @Synchronized
     fun recordHit(project: Project?) {
         if (ApplicationManager.getApplication() == null) return
         val properties = PropertiesComponent.getInstance()

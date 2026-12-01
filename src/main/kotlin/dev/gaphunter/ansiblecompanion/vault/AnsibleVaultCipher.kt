@@ -7,10 +7,8 @@ import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Verdict's "don't break" #1: integrated vault editing, including
- * ANSIBLE_VAULT_PASSWORD_FILE as a script (see Ansible Vault Editor,
- * out/evidence_14278.md, 86% reviews >=4 stars — the most valued of the
- * four incumbents).
+ * Ansible Vault encryption and decryption inside the editor, with the
+ * password asked in a dialog.
  *
  * Reimplements the 1.1/AES256 format with javax.crypto (JDK, no new
  * dependencies) instead of shelling out to the `ansible-vault` CLI.
@@ -43,6 +41,7 @@ object AnsibleVaultCipher {
     fun looksEncrypted(text: String): Boolean = text.trimStart().startsWith("\$ANSIBLE_VAULT;")
 
     fun decrypt(vaultText: String, password: String): ByteArray {
+        requirePassword(password)
         val lines = vaultText.trim().lines()
         if (lines.isEmpty() || !lines[0].trim().startsWith(HEADER_PREFIX)) {
             throw VaultFormatException("not a supported 1.1/AES256 vault")
@@ -72,6 +71,7 @@ object AnsibleVaultCipher {
     }
 
     fun encrypt(plaintext: ByteArray, password: String, salt: ByteArray = randomSalt()): String {
+        requirePassword(password)
         val derived = pbkdf2HmacSha256(password.toByteArray(Charsets.UTF_8), salt, PBKDF2_ITERATIONS, KEY_LEN * 2 + IV_LEN)
         val key1 = derived.copyOfRange(0, KEY_LEN)
         val key2 = derived.copyOfRange(KEY_LEN, KEY_LEN * 2)
@@ -132,11 +132,20 @@ object AnsibleVaultCipher {
         return data.copyOfRange(0, data.size - padLen)
     }
 
+    /** Ansible refuses an empty vault password, and an empty HMAC key can't be built: say so before deriving. */
+    private fun requirePassword(password: String) {
+        if (password.isEmpty()) throw VaultFormatException("the vault password is empty")
+    }
+
+    /** Vault data is hex all the way down: anything else means a block cut short or edited by hand. */
     private fun hexDecode(s: String): ByteArray {
         val clean = s.trim()
-        require(clean.length % 2 == 0) { "hex string has odd length" }
+        if (clean.length % 2 != 0) throw VaultFormatException("the vault block is cut short or damaged (odd number of hex digits)")
         return ByteArray(clean.length / 2) { i ->
-            ((Character.digit(clean[i * 2], 16) shl 4) + Character.digit(clean[i * 2 + 1], 16)).toByte()
+            val high = Character.digit(clean[i * 2], 16)
+            val low = Character.digit(clean[i * 2 + 1], 16)
+            if (high < 0 || low < 0) throw VaultFormatException("the vault block contains characters that aren't hex digits")
+            ((high shl 4) + low).toByte()
         }
     }
 

@@ -1,11 +1,12 @@
 package dev.gaphunter.ansiblecompanion.licensing
 
+import com.intellij.openapi.progress.ProcessCanceledException
 import dev.gaphunter.ansiblecompanion.completion.CheckLicense
 
 /**
- * Features that moved from the free tier to Pro: a license, or an installation that had them
- * before the move (see [LegacyFreeFeatures]). Fail-closed: only an explicit `true` from the
- * license check counts. Both checks are injectable for tests.
+ * The single license gate for every Pro feature. Fail-closed: only an explicit `true` from the license check counts.
+ * `null` (the licensing service isn't ready yet, or the IDE has none) and a check that throws both count as no license,
+ * so a Pro feature is never handed out by accident. Both checks are injectable for tests.
  */
 object ProGate {
     @Volatile
@@ -14,6 +15,52 @@ object ProGate {
     @Volatile
     var legacyCheck: () -> Boolean = { LegacyFreeFeatures.keepsMovedFeatures() }
 
-    /** The ansible-core 2.20 migration check. */
-    fun allowsMovedFeatures(): Boolean = licenseCheck() == true || legacyCheck()
+    /** Pro features (completion, Jinja highlighting, security checks, role navigation). */
+    fun licensed(): Boolean = safely { licenseCheck() == true }
+
+    /** The ansible-core 2.20 migration check: a license, or an installation that had it before it moved to Pro. */
+    fun allowsMovedFeatures(): Boolean = licensed() || safely { legacyCheck() }
+
+    private inline fun safely(check: () -> Boolean): Boolean =
+        try {
+            check()
+        } catch (e: ProcessCanceledException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
+}
+
+/**
+ * [ProGate.licensed] for annotators, which run on every highlighting pass: the answer is kept for a minute, so a new
+ * purchase shows up within that minute. One cache for every annotator, so they never disagree about the license.
+ */
+object LicenseCache {
+    private const val TTL_MS = 60_000L
+
+    @Volatile
+    private var cachedValue: Boolean = false
+
+    @Volatile
+    private var lastCheckedAtMs: Long = 0L
+
+    /** The check the cached answer came from: a different one (a test swapping it) asks again. */
+    @Volatile
+    private var answeredBy: Any? = null
+
+    fun isLicensedNow(): Boolean {
+        val now = System.currentTimeMillis()
+        val check = ProGate.licenseCheck
+        if (lastCheckedAtMs == 0L || now - lastCheckedAtMs > TTL_MS || check !== answeredBy) {
+            cachedValue = ProGate.licensed()
+            answeredBy = check
+            lastCheckedAtMs = now
+        }
+        return cachedValue
+    }
+
+    /** Forgets the cached answer; the next call asks again. */
+    fun reset() {
+        lastCheckedAtMs = 0L
+    }
 }

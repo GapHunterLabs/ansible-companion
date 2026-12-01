@@ -67,12 +67,8 @@ object RiskyFilePermissionsDetector {
         return finding(module)
     }
 
-    /** true/yes -> true, false/no -> false, anything else (a Jinja expression) -> null: can't be evaluated statically. */
-    private fun literalBool(value: String): Boolean? = when (value.trim().lowercase()) {
-        "true", "yes" -> true
-        "false", "no" -> false
-        else -> null
-    }
+    /** Ansible's boolean spellings; anything else (a Jinja expression) -> null: can't be evaluated statically. */
+    private fun literalBool(value: String): Boolean? = AnsibleBoolean.parse(value)
 
     private fun finding(module: String) = SecurityFinding(
         "RISKY_FILE_PERMISSIONS",

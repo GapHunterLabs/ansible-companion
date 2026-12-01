@@ -44,4 +44,38 @@ class VaultEditorOpsTest : BasePlatformTestCase() {
             assertTrue(editor.document.text.contains("\$ANSIBLE_VAULT"))
         }
     }
+
+    fun `test decrypting half of a vault block fails and leaves the document alone`() {
+        myFixture.configureByText("secrets.yml", "<selection>${"line of secret text\n".repeat(8)}</selection>")
+        val editor = myFixture.editor
+        VaultEditorOps.encryptSelection(project, editor, "pw-1")
+        val encrypted = editor.document.text
+        val lines = encrypted.lines()
+        val half = lines.take(lines.size / 2).joinToString("\n")
+        editor.selectionModel.setSelection(0, half.length)
+        try {
+            VaultEditorOps.decryptSelection(project, editor, "pw-1")
+            fail("half a block decrypted")
+        } catch (e: AnsibleVaultCipher.VaultFormatException) {
+            // expected
+        } catch (e: Exception) {
+            fail("${e.javaClass.simpleName} instead of VaultFormatException: ${e.message}")
+        }
+        assertEquals(encrypted, editor.document.text)
+    }
+
+    fun `test encrypting an indented multi-line block keeps the rest of the file`() {
+        val before = "a: 1\nsecret: |\n  "
+        val after = "\nb: 2\n"
+        val secret = "l1\n  l2\n  l3\n  l4\n  l5"
+        myFixture.configureByText("vars.yml", "$before<selection>$secret</selection>$after")
+        val editor = myFixture.editor
+        VaultEditorOps.encryptSelection(project, editor, "pw-2")
+        val text = editor.document.text
+        assertTrue(text, text.startsWith(before) && text.endsWith(after))
+        assertFalse(text.contains("l3"))
+        editor.selectionModel.setSelection(before.length, text.length - after.length)
+        VaultEditorOps.decryptSelection(project, editor, "pw-2")
+        assertEquals("$before$secret$after", editor.document.text)
+    }
 }

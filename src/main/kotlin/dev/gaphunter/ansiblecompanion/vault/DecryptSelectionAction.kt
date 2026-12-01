@@ -19,9 +19,13 @@ class DecryptSelectionAction : AnAction() {
             return
         }
 
-        val dialog = VaultPasswordDialog("Decrypt Ansible Vault")
-        if (!dialog.showAndGet()) return
-        val password = String(dialog.password())
+        val chars = VaultPasswordPrompt.ask("Decrypt Ansible Vault") ?: return
+        val password = String(chars)
+        chars.fill('\u0000')
+        if (password.isEmpty()) {
+            Messages.showWarningDialog("Password cannot be empty.", "Ansible Vault")
+            return
+        }
 
         try {
             VaultEditorOps.decryptSelection(e.project, editor, password)

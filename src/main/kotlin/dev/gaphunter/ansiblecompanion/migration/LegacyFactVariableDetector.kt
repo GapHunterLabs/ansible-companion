@@ -60,6 +60,17 @@ object LegacyFactVariableDetector {
     val LEGACY_VARIABLES: Set<String> = FACT_NAMES.mapTo(HashSet()) { "ansible_$it" }
 
     /**
+     * One fact per network interface (`ansible_eth0`, `ansible_ens192`, `ansible_lo`), named after the interface with
+     * `-`, `.` and `:` turned into `_`. Interface names are free-form, so only the usual Linux naming schemes count;
+     * a custom name (`ansible_uplink`) isn't recognised.
+     */
+    private val INTERFACE_FACT = Regex(
+        """ansible_(?:lo|(?:eth|ens|eno|em|bond|docker|virbr|wlan|tun|tap|vlan|ib|vxlan)\d+(?:_\d+)*|(?:enp|enx|wlp|veth)[a-z0-9_]+|br(?:\d+|_[a-z0-9_]+))""",
+    )
+
+    fun isLegacyFact(word: String): Boolean = word in LEGACY_VARIABLES || INTERFACE_FACT.matches(word)
+
+    /**
      * [text] is a YAML scalar's content with any surrounding quotes already removed.
      * [bareExpression]: the value is a whole expression (a `when:` condition).
      */
@@ -83,9 +94,21 @@ object LegacyFactVariableDetector {
         var i = 0
         while (i < expression.length) {
             val c = expression[i]
+            // In a double-quoted YAML value `\"` reaches Jinja as `"`: it opens or closes a Jinja string.
+            val yamlEscapedQuote = c == '\\' && expression.getOrNull(i + 1) == '"'
             if (quote != null) {
+                if (yamlEscapedQuote) {
+                    if (quote == '"') quote = null
+                    i += 2
+                    continue
+                }
                 if (c == '\\') i++ else if (c == quote) quote = null
                 i++
+                continue
+            }
+            if (yamlEscapedQuote) {
+                quote = '"'
+                i += 2
                 continue
             }
             if (c == '\'' || c == '"') {
@@ -97,7 +120,7 @@ object LegacyFactVariableDetector {
                 var end = i + 1
                 while (end < expression.length && isIdentifierPart(expression[end])) end++
                 val word = expression.substring(i, end)
-                if (word in LEGACY_VARIABLES) hits += LegacyFactHit(offset + i, offset + end, word)
+                if (isLegacyFact(word)) hits += LegacyFactHit(offset + i, offset + end, word)
                 i = end
                 continue
             }

@@ -73,7 +73,7 @@ class JinjaExpressionDetectorTest {
     @Test
     fun yamlFlowMappingIsNotMistakenForJinja() {
         // YAML's own {key: value} flow-mapping syntax must never be flagged --
-        // this is exactly the false-positive that would repeat the incumbent's bug.
+        // claiming plain YAML braces as Jinja is the false positive to avoid.
         val result = JinjaExpressionDetector.scan("{key: value, other: 1}")
 
         assertTrue(result.regions.isEmpty())

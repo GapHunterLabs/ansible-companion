@@ -7,10 +7,9 @@ import com.intellij.openapi.vfs.VirtualFile
 private const val HEAD_BYTES = 4096
 
 /**
- * The real connection point for complaint #1: without this, any
- * .yml/.yaml stays plain YAML and the Ansible language server never
- * activates selectively (which is exactly the bug that sinks "YAML/
- * Ansible support", see out/evidence_7792.md).
+ * Where AnsibleFileDetector meets the platform: without this, any
+ * .yml/.yaml stays plain YAML, and the alternative of claiming every
+ * YAML file as Ansible breaks the files of other tools.
  *
  * Avoids reading the file when the path alone is already enough (inside
  * roles, a tasks/handlers/etc. subfolder, or playbooks/) — only reads the

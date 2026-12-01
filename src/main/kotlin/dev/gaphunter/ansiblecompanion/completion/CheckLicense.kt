@@ -32,12 +32,9 @@ import java.util.Base64
  * verifying that a license was genuinely signed by them -> do not modify
  * it when adapting this file, only PRODUCT_CODE is project-specific.
  *
- * PRODUCT_CODE below is the real code JetBrains assigned when "Gap Hunter
- * Labs" enrolled this plugin for Marketplace monetization (FREEMIUM
- * pricing model, 2026-07-23). It must also go into plugin.xml's
- * <product-descriptor code="..."/> tag once this folder is reactivated
- * (see future/v0.2-ansible-completion/README.md) -- the two have to match
- * exactly or LicensingFacade.getConfirmationStamp will not resolve.
+ * PRODUCT_CODE must be exactly the code of plugin.xml's
+ * <product-descriptor> tag, or LicensingFacade.getConfirmationStamp will
+ * not resolve (a test reads both and compares them).
  */
 object CheckLicense {
     /** Must be the same value as plugin.xml's `<product-descriptor code="...">` tag. */

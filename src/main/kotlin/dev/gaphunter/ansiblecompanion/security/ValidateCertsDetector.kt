@@ -15,12 +15,10 @@ package dev.gaphunter.ansiblecompanion.security
  * default is `true`, so absence is not itself a problem.
  */
 object ValidateCertsDetector {
-    private val FALSE_LITERALS = setOf("false", "no")
-
     fun check(task: AnsibleTask, @Suppress("UNUSED_PARAMETER") noLogInherited: Boolean): SecurityFinding? {
         val module = task.moduleName ?: return null
         val value = task.parameters["validate_certs"] ?: return null
-        if (value.trim().lowercase() !in FALSE_LITERALS) return null
+        if (AnsibleBoolean.parse(value) != false) return null
         return SecurityFinding(
             "VALIDATE_CERTS_DISABLED",
             "'$module' has validate_certs disabled -- TLS certificate validation is skipped for this request.",

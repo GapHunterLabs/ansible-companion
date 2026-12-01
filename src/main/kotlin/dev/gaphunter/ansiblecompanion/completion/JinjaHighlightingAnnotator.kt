@@ -8,10 +8,11 @@ import com.intellij.openapi.editor.colors.TextAttributesKey
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiElement
 import dev.gaphunter.ansiblecompanion.detection.AnsibleFileDetector
+import dev.gaphunter.ansiblecompanion.licensing.LicenseCache
 
 /**
  * Highlights `{{ }}`/`{% %}`/`{# #}` Jinja2 regions inside Ansible YAML
- * scalars (complaint #3, the paid v0.2 feature) using
+ * scalars (a Pro feature) using
  * [JinjaExpressionDetector]'s pure text scan -- no real Jinja2 engine,
  * no dependency on Python/Ansible being installed.
  *
@@ -40,28 +41,6 @@ object AnsibleHighlighting {
         "ANSIBLE_JINJA_EXPRESSION",
         DefaultLanguageHighlighterColors.TEMPLATE_LANGUAGE_COLOR,
     )
-}
-
-/**
- * `LicensingFacade` calls aren't free -- caching for a short TTL avoids
- * checking on every single leaf element of every highlighting pass
- * (potentially every keystroke) while still picking up a fresh purchase
- * within a minute, well inside JetBrains's own "checked at least once a
- * day" baseline.
- */
-private object LicenseCache {
-    private const val TTL_MS = 60_000L
-    private var cachedValue: Boolean = false
-    private var lastCheckedAtMs: Long = 0L
-
-    fun isLicensedNow(): Boolean {
-        val now = System.currentTimeMillis()
-        if (now - lastCheckedAtMs > TTL_MS) {
-            cachedValue = CheckLicense.isLicensed() == true
-            lastCheckedAtMs = now
-        }
-        return cachedValue
-    }
 }
 
 class JinjaHighlightingAnnotator : Annotator {

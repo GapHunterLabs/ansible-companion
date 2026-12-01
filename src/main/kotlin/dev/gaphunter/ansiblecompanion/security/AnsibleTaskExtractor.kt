@@ -46,7 +46,8 @@ data class AnsibleTask(
 )
 
 object AnsibleTaskExtractor {
-    private val TRUE_LITERALS = setOf("true", "yes")
+    /** Modules whose free-form text is a command line, not `key=value` arguments. */
+    private val RAW_COMMAND_MODULES = setOf("command", "shell", "raw", "script", "win_command", "win_shell")
 
     /** Generous ceiling for how many block/rescue/always levels to walk up -- real playbooks never nest this deep. */
     private const val MAX_ANCESTOR_DEPTH = 20
@@ -67,7 +68,8 @@ object AnsibleTaskExtractor {
 
         val moduleValue = keyValues.first { it.keyText == moduleName }.value
         val taskArgs = keyValues.firstOrNull { it.keyText == "args" }?.value as? YAMLMapping
-        val arguments = (scalarArguments(taskArgs) + scalarArguments(moduleValue as? YAMLMapping))
+        val freeForm = (moduleValue as? YAMLScalar)?.textValue
+        val arguments = (scalarArguments(taskArgs) + keyValueArguments(moduleName, freeForm) + scalarArguments(moduleValue as? YAMLMapping))
             .associateBy { it.name }
 
         return AnsibleTask(
@@ -75,7 +77,7 @@ object AnsibleTaskExtractor {
             parameters = arguments.mapValues { it.value.text },
             hasNoLog = hasNoLog,
             isGroupingConstruct = isGrouping,
-            moduleFreeForm = (moduleValue as? YAMLScalar)?.textValue,
+            moduleFreeForm = freeForm,
             unquotedParameters = arguments.filterValues { it.unquoted }.keys,
             ignoresErrors = ignoresErrors,
             nonScalarParameters = nonScalarArgumentNames(taskArgs) + nonScalarArgumentNames(moduleValue as? YAMLMapping),
@@ -118,6 +120,12 @@ object AnsibleTaskExtractor {
             ScalarArgument(kv.keyText, scalar.textValue, scalar !is YAMLQuotedText)
         }
 
+    /** `key=value` arguments of a free-form module value; always strings in Ansible, so never "unquoted". */
+    private fun keyValueArguments(moduleName: String, freeForm: String?): List<ScalarArgument> {
+        if (freeForm == null || moduleName.substringAfterLast('.') in RAW_COMMAND_MODULES) return emptyList()
+        return KeyValueArguments.parse(freeForm).map { (name, value) -> ScalarArgument(name, value, unquoted = false) }
+    }
+
     private fun nonScalarArgumentNames(mapping: YAMLMapping?): Set<String> =
         mapping?.keyValues.orEmpty()
             .filter { it.value is YAMLMapping || it.value is YAMLSequence }
@@ -127,5 +135,5 @@ object AnsibleTaskExtractor {
     private fun scalarText(keyValue: YAMLKeyValue): String? = (keyValue.value as? YAMLScalar)?.textValue
 
     private fun isTrueLiteral(keyValue: YAMLKeyValue?): Boolean =
-        keyValue?.let { scalarText(it) }?.trim()?.lowercase() in TRUE_LITERALS
+        AnsibleBoolean.parse(keyValue?.let { scalarText(it) }) == true
 }
