@@ -18,6 +18,20 @@ jobs:
       pull-requests: write
     steps:
 
+      # Step conditions can't read secrets, so only this step sees the token and it tells the others whether it exists.
+      # Without it the plugin is published from a local machine, and the steps that need the token are skipped.
+      - name: Check the publishing token
+        id: token
+        env:
+          PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+        run: |
+          if [ -n "$PUBLISH_TOKEN" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No PUBLISH_TOKEN secret, so this workflow doesn't publish. The release was published from a local machine."
+          fi
+
       # Free GitHub Actions Environment Disk Space
       - name: Maximize Build Space
         uses: jlumbroso/free-disk-space@v1.3.1
@@ -58,6 +72,7 @@ jobs:
 
       # Publish the plugin to JetBrains Marketplace
       - name: Publish Plugin
+        if: ${{ steps.token.outputs.present == 'true' }}
         env:
           PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
           CERTIFICATE_CHAIN: ${{ secrets.CERTIFICATE_CHAIN }}
@@ -67,13 +82,14 @@ jobs:
 
       # Upload an artifact as a release asset
       - name: Upload Release Asset
+        if: ${{ steps.token.outputs.present == 'true' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload ${{ github.event.release.tag_name }} ./build/distributions/*
 
       # Create a pull request
       - name: Create Pull Request
-        if: ${{ github.event.release.body != '' }}
+        if: ${{ steps.token.outputs.present == 'true' && github.event.release.body != '' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
