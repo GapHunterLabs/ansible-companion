@@ -7,10 +7,12 @@
          all; only the Pro features check the license.
          release-version must share its leading digits with the plugin's
          own version (a verifyPlugin rule): 20266 pairs with 2026.6.x.
-         release-date is the date of this release.
+         release-date is the date of the first release of that minor: a
+         patch (2026.6.1) keeps both release-version and release-date, and a
+         new minor gets a new release-version with a new release-date.
          Do not use a literal double hyphen anywhere in this comment, the
          XML spec forbids it inside comments and patchPluginXml will crash. -->
-    <product-descriptor code="PANSIBLECOMPANI" release-date="20261130" release-version="20266" optional="true"/>
+    <product-descriptor code="PANSIBLECOMPANI" release-date="20261019" release-version="20266" optional="true"/>
     <description><![CDATA[
         <p>Ansible Vault, FQCN completion and safety checks for Ansible YAML, with no ansible-vault, ansible-lint or ansible-core binary required. Everything runs inside the IDE: no network calls, no telemetry.</p>
         <p><b>Free</b></p>
