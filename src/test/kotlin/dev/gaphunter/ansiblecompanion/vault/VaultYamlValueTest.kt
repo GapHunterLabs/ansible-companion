@@ -117,6 +117,21 @@ class VaultYamlValueTest : BasePlatformTestCase() {
         assertRefused(VaultEditorOps.KEEPS_BREAKS) { encrypt() }
     }
 
+    fun `test a block whose first line is blank is refused, and a blank line further down is not`() {
+        val message = "This block starts with a blank line. Remove it first, or select the whole file."
+        for (yaml in listOf("a: 1\nsecret: |\n\n  l1\nb: 2\n", "a: 1\nsecret: >-\n  \n  l1\nb: 2\n")) {
+            open(yaml)
+            selectValue("secret")
+            assertRefused(message) { encrypt() }
+        }
+        open("a: 1\nsecret: |\n  l1\n\n  l2\nb: 2\n")
+        selectValue("secret")
+        encrypt()
+        assertEncryptedUnder("secret: !vault |", 2)
+        assertEquals("l1\n\nl2\n", String(AnsibleVaultCipher.decrypt(scalar("secret").textValue, "pw"), Charsets.UTF_8))
+        assertEquals("2", YAMLUtil.getQualifiedKeyInFile(reparsed(), "b")?.valueText)
+    }
+
     fun `test a file with YAML errors is refused unless the whole file is selected`() {
         // Two tags on one node is a parse error for the platform's YAML parser.
         open("b: <selection>x</selection>\nc: !one !two y\n")
@@ -304,34 +319,52 @@ class VaultYamlValueTest : BasePlatformTestCase() {
             "a: &p !!str |\n  l1\nb: *p\n" to "l1\n",
             "a: !!str &p |\n  l1\nb: *p\n" to "l1\n",
         )
-        for ((yaml, expected) in cases) {
+        // No text rather than a wrong one: `|+` and `>+` keep every trailing blank line, which isn't worked out, and the
+        // IDE's text value of a block whose first line is blank loses that line (PyYAML reads `\na\n` for the first two
+        // and `\na` for the third).
+        val unread = listOf(
+            "a: |+\n  l1\n  l2\n\n\nb: 1\n", "a: >+2\n  l1\n\nb: 1\n",
+            "a: |\n\n  a\nb: 1\n", "a: >\n\n  a\nb: 1\n", "a: |-\n  \n  a\nb: 1\n",
+        )
+        val mismatches = mutableListOf<String>()
+        for ((yaml, expected) in cases + unread.map { it to null }) {
             open(yaml)
-            assertEquals(yaml, expected, VaultEditorOps.yamlValue(scalar("a")))
+            val read = VaultEditorOps.yamlValue(scalar("a"))
+            if (read != expected) mismatches += "${show(yaml)}: expected ${expected?.let(::show)}, read ${read?.let(::show)}"
         }
-        // `|+` and `>+` keep every trailing blank line, which isn't worked out: no text rather than a wrong one.
-        for (yaml in listOf("a: |+\n  l1\n  l2\n\n\nb: 1\n", "a: >+2\n  l1\n\nb: 1\n")) {
-            open(yaml)
-            assertNull(yaml, VaultEditorOps.yamlValue(scalar("a")))
-        }
+        assertEquals(mismatches.joinToString("\n"), 0, mismatches.size)
     }
+
+    private fun show(text: String) = "'" + text.replace("\n", "\\n").replace("\t", "\\t") + "'"
 
     // Every decrypted form, read back by the YAML parser
 
     fun `test every decrypted form reads back as exactly the decrypted text`() {
         val texts = listOf(
             "s3cret", "it's", "", "yes", "0123", "null", "  spaced  ", "tab\there", "a: b # c",
-            "l1\nl2\n", "l1\nl2", "a\n\nb\n", "\n\na\n", "a\n  \nb", "first\n  indented later\n",
+            "l1\nl2\n", "l1\nl2", "a\n\nb\n", "\n\na\n", "\na", "a\n  \nb", "first\n  indented later\n",
             "a\n\n", "\n", " lead\nx", "\tlead\nx", "x\n  ", "a\"b\\c\n\n",
         )
+        // Every form is tried, and every mismatch is reported at once.
+        val mismatches = mutableListOf<String>()
         for (secret in texts) {
             val vault = AnsibleVaultCipher.encrypt(secret.toByteArray(), "pw")
             open("pass: !vault |\n" + vault.lines().joinToString("\n") { "  $it" } + "\nnext: 1\n")
-            selectValue("pass")
-            decrypt()
-            val shown = secret.replace("\n", "\\n").replace("\t", "\\t")
-            assertEquals("'$shown' in:\n${text()}", secret, VaultEditorOps.yamlValue(scalar("pass")))
-            assertEquals(shown, "1", YAMLUtil.getQualifiedKeyInFile(reparsed(), "next")?.valueText)
+            try {
+                selectValue("pass")
+                decrypt()
+                val read = VaultEditorOps.yamlValue(scalar("pass"))
+                val next = YAMLUtil.getQualifiedKeyInFile(reparsed(), "next")?.valueText
+                if (read != secret || next != "1") {
+                    mismatches += "${show(secret)}: read ${read?.let(::show)}, next $next, in ${show(text())}"
+                }
+            } catch (e: AssertionError) {
+                mismatches += "${show(secret)}: ${e.message}"
+            } catch (e: Exception) {
+                mismatches += "${show(secret)}: ${e.javaClass.simpleName} ${e.message}"
+            }
         }
+        assertEquals(mismatches.joinToString("\n"), 0, mismatches.size)
     }
 
     // Through the actions

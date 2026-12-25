@@ -37,7 +37,6 @@ class YamlStringsTest {
         assertEquals(" |-\n  l1\n  l2", value("l1\nl2"))
         assertEquals(" |\n    l1\n    l2", value("l1\nl2\n", indent = 4))
         assertEquals(" |\n  a\n\n  b", value("a\n\nb\n"))
-        assertEquals(" |\n\n\n  a", value("\n\na\n"))
         assertEquals(" |-\n  a\n    \n  b", value("a\n  \nb"))
         assertEquals(" |\n  first\n    indented later", value("first\n  indented later\n"))
         assertEquals(" |\n  one line", value("one line\n"))
@@ -55,6 +54,9 @@ class YamlStringsTest {
         assertEquals(" \"a\\n\\n\"", value("a\n\n"))
         assertEquals(" \"\\n\"", value("\n"))
         assertEquals(" \"\\n\\n\"", value("\n\n"))
+        // A block whose first line is empty: YAML reads it, but the IDE's text value of that block loses the line.
+        assertEquals(" \"\\n\\na\\n\"", value("\n\na\n"))
+        assertEquals(" \"\\na\"", value("\na"))
         assertEquals(" \" lead\\nx\"", value(" lead\nx"))
         assertEquals(" \"\\tlead\\nx\"", value("\tlead\nx"))
         assertEquals(" \"x\\n  \"", value("x\n  "))
