@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **Decrypting a vault with Windows line breaks failed with an IDE error
+  that quoted part of the secret.** The decrypted text now goes into the
+  file with LF line breaks, and any other error after decryption is a
+  plain message that repeats nothing of the text.
+
 ## [2026.6.1]
 
 ### Fixed

@@ -78,4 +78,21 @@ class VaultEditorOpsTest : BasePlatformTestCase() {
         VaultEditorOps.decryptSelection(project, editor, "pw-2")
         assertEquals("$before$secret$after", editor.document.text)
     }
+
+    // A vault made outside the IDE from a file with Windows line breaks decrypts to text with CR
+    // characters, which an IntelliJ document refuses. The plaintext has to go in with LF breaks.
+
+    fun `test decrypting a vault whose plaintext has CRLF line breaks inserts LF text`() {
+        val vault = AnsibleVaultCipher.encrypt("user: admin\r\npass: hunter2\r\n".toByteArray(Charsets.UTF_8), "pw-crlf")
+        myFixture.configureByText("secrets.yml", "<selection>$vault</selection>")
+        VaultEditorOps.decryptSelection(project, myFixture.editor, "pw-crlf")
+        assertEquals("user: admin\npass: hunter2\n", myFixture.editor.document.text)
+    }
+
+    fun `test a lone carriage return and mixed line breaks are inserted as LF`() {
+        val vault = AnsibleVaultCipher.encrypt("a\rb\r\nc\nd".toByteArray(Charsets.UTF_8), "pw-cr")
+        myFixture.configureByText("secrets.yml", "<selection>$vault</selection>")
+        VaultEditorOps.decryptSelection(project, myFixture.editor, "pw-cr")
+        assertEquals("a\nb\nc\nd", myFixture.editor.document.text)
+    }
 }

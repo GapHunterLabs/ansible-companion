@@ -123,6 +123,32 @@ class VaultActionsPasswordTest : BasePlatformTestCase() {
         assertEquals(emptyList<String>(), messages)
     }
 
+    fun `test a vault with CRLF line breaks decrypts through the action as LF text`() {
+        answer("right-pw")
+        openVault(AnsibleVaultCipher.encrypt("user: admin\r\npass: hunter2\r\n".toByteArray(), "right-pw"))
+        DecryptSelectionAction().actionPerformed(event())
+        assertEquals("user: admin\npass: hunter2\n", myFixture.editor.document.text)
+        assertEquals(emptyList<String>(), messages)
+        assertEquals(1, hits())
+    }
+
+    fun `test text that can't be written into the file is a fixed message that never repeats the secret`() {
+        answer("right-pw")
+        openVault()
+        myFixture.editor.document.setReadOnly(true)
+        try {
+            DecryptSelectionAction().actionPerformed(event())
+        } catch (e: Throwable) {
+            fail("${e.javaClass.simpleName} escaped")
+        } finally {
+            myFixture.editor.document.setReadOnly(false)
+        }
+        assertEquals(vault, myFixture.editor.document.text)
+        assertEquals(1, messages.size)
+        assertFalse(messages.single(), messages.single().contains("s3cret"))
+        assertEquals(0, hits())
+    }
+
     fun `test the typed password doesn't stay in memory after the action`() {
         val typed = "right-pw".toCharArray()
         VaultPasswordPrompt.ask = { typed }

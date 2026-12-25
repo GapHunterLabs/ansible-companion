@@ -3,6 +3,8 @@ package dev.gaphunter.ansiblecompanion.vault
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
+import com.intellij.openapi.diagnostic.ControlFlowException
+import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.ui.Messages
 import dev.gaphunter.ansiblecompanion.review.ReviewPrompt
 
@@ -34,7 +36,23 @@ class DecryptSelectionAction : AnAction() {
             ReviewPrompt.recordHit(e.project)
         } catch (ex: AnsibleVaultCipher.VaultFormatException) {
             Messages.showErrorDialog(ex.message ?: "could not decrypt", "Ansible Vault")
+        } catch (ex: Exception) {
+            if (ex is ControlFlowException) throw ex
+            couldNotInsert(ex)
+        } catch (ex: AssertionError) {
+            couldNotInsert(ex)
         }
+    }
+
+    // Anything else went wrong after the text was decrypted. The platform's own messages may quote the text they were
+    // given, that is, the secret, so neither the dialog nor the log repeats them: only the kind of error is logged.
+    private fun couldNotInsert(ex: Throwable) {
+        LOG.warn("Decrypted text not inserted: ${ex.javaClass.name}")
+        Messages.showErrorDialog("The decrypted text couldn't be written into the file. The file is unchanged.", "Ansible Vault")
+    }
+
+    private companion object {
+        val LOG = logger<DecryptSelectionAction>()
     }
 
     override fun update(e: AnActionEvent) {
