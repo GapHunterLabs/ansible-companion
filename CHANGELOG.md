@@ -12,8 +12,11 @@
   as a plain string. A value, or its whole `key: value` line, now becomes
   `key: !vault |` and a block indented under the key, the way
   `ansible-vault encrypt_string` writes it, and keeps its anchor and its
-  comment. Decrypting a `!vault` value puts the secret back in place as a
-  quoted string, or as a `|` block when it has several lines, so a value
+  comment. A `|` or `>` block is encrypted as the text YAML reads for it,
+  final line break included; a block that keeps its trailing blank lines
+  (`|+`, `>+`) is refused. Decrypting a `!vault` value puts the secret back
+  in place as a quoted string, or as a `|` block when it has several lines,
+  so a value
   such as `yes` or `0123` stays a string. In a YAML file, any other
   selection (part of a value, several keys, a value inside `{ }` or `[ ]`)
   is refused with a message that says why, before the password is asked.

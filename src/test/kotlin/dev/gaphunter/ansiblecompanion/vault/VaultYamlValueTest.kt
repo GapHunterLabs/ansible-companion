@@ -96,6 +96,27 @@ class VaultYamlValueTest : BasePlatformTestCase() {
         assertRefused(VaultEditorOps.ALREADY_VAULT) { encrypt() }
     }
 
+    fun `test a vault value with its anchor written first is still a vault`() {
+        // Written by hand or by another tool: YAML takes the anchor before the tag, and the IDE's YAMLValue.getTag()
+        // doesn't see a tag there.
+        val vault = AnsibleVaultCipher.encrypt("s3cret".toByteArray(), "pw")
+        open("pass: &p !vault |\n" + vault.lines().joinToString("\n") { "  $it" } + "\nother: *p\n")
+        selectValue("pass")
+        assertRefused(VaultEditorOps.ALREADY_VAULT) { encrypt() }
+        selectValue("pass")
+        decrypt()
+        assertEquals("pass: &p 's3cret'\nother: *p\n", text())
+    }
+
+    fun `test a block that keeps its trailing blank lines is refused`() {
+        open("a: 1\nsecret: |+\n  l1\n\nb: 2\n")
+        selectValue("secret")
+        assertRefused(VaultEditorOps.KEEPS_BREAKS) { encrypt() }
+        open("a: 1\nsecret: >+2\n  l1\n\nb: 2\n")
+        selectValue("secret")
+        assertRefused(VaultEditorOps.KEEPS_BREAKS) { encrypt() }
+    }
+
     fun `test a file with YAML errors is refused unless the whole file is selected`() {
         // Two tags on one node is a parse error for the platform's YAML parser.
         open("b: <selection>x</selection>\nc: !one !two y\n")
@@ -178,7 +199,8 @@ class VaultYamlValueTest : BasePlatformTestCase() {
     fun `test an anchor is kept and its alias still resolves`() {
         open("pass: &p <selection>s3cret</selection>\nother: *p\n")
         encrypt()
-        assertEncryptedUnder("pass: &p !vault |", 2)
+        assertEncryptedUnder("pass: !vault &p |", 2)
+        assertEquals("!vault", scalar("pass").tag?.text)
         assertTrue(text(), text().endsWith("\nother: *p\n"))
         reparsed()
         selectValue("pass")
@@ -218,7 +240,7 @@ class VaultYamlValueTest : BasePlatformTestCase() {
         selectValue("msg")
         decrypt()
         assertEquals("msg: |\n  a b\nnext: 1\n", text())
-        assertEquals("a b\n", scalar("msg").textValue)
+        assertEquals("a b\n", VaultEditorOps.yamlValue(scalar("msg")))
     }
 
     fun `test a nested block goes back to its own indentation`() {
@@ -259,6 +281,40 @@ class VaultYamlValueTest : BasePlatformTestCase() {
         assertEquals("pass: \"s3cret\"\n", text())
     }
 
+    // The text of a block, as YAML reads it
+
+    fun `test a block value is the text that PyYAML reads for it`() {
+        // Each expected text is what PyYAML 6.0.3, the parser Ansible uses, gives the value of `a`.
+        val cases = listOf(
+            "a: |\n  l1\n  l2\nb: 1\n" to "l1\nl2\n",
+            "a: |\n  l1\n  l2\n" to "l1\nl2\n",
+            "a: |\n  l1\n  l2" to "l1\nl2",
+            "a: |\n  l1\n  l2\n\n\nb: 1\n" to "l1\nl2\n",
+            "a: |\n  l1\n\n  l2\nb: 1\n" to "l1\n\nl2\n",
+            "a: |\nb: 1\n" to "",
+            "a: |\n\n\nb: 1\n" to "",
+            "a: |-\n  l1\n  l2\n\nb: 1\n" to "l1\nl2",
+            "a: >\n  a\n  b\nb: 1\n" to "a b\n",
+            "a: >-\n  a\n  b\nb: 1\n" to "a b",
+            "a: >\n  a\n  b\n\n\nb: 1\n" to "a b\n",
+            "a: | # note\n  l1\nb: 1\n" to "l1\n",
+            "a: |2\n  l1\nb: 1\n" to "l1\n",
+            "a: |2-\n  l1\nb: 1\n" to "l1",
+            "a: |-2\n  l1\nb: 1\n" to "l1",
+            "a: &p !!str |\n  l1\nb: *p\n" to "l1\n",
+            "a: !!str &p |\n  l1\nb: *p\n" to "l1\n",
+        )
+        for ((yaml, expected) in cases) {
+            open(yaml)
+            assertEquals(yaml, expected, VaultEditorOps.yamlValue(scalar("a")))
+        }
+        // `|+` and `>+` keep every trailing blank line, which isn't worked out: no text rather than a wrong one.
+        for (yaml in listOf("a: |+\n  l1\n  l2\n\n\nb: 1\n", "a: >+2\n  l1\n\nb: 1\n")) {
+            open(yaml)
+            assertNull(yaml, VaultEditorOps.yamlValue(scalar("a")))
+        }
+    }
+
     // Every decrypted form, read back by the YAML parser
 
     fun `test every decrypted form reads back as exactly the decrypted text`() {
@@ -273,7 +329,7 @@ class VaultYamlValueTest : BasePlatformTestCase() {
             selectValue("pass")
             decrypt()
             val shown = secret.replace("\n", "\\n").replace("\t", "\\t")
-            assertEquals("'$shown' in:\n${text()}", secret, scalar("pass").textValue)
+            assertEquals("'$shown' in:\n${text()}", secret, VaultEditorOps.yamlValue(scalar("pass")))
             assertEquals(shown, "1", YAMLUtil.getQualifiedKeyInFile(reparsed(), "next")?.valueText)
         }
     }

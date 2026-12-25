@@ -11,6 +11,7 @@ import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
+import org.jetbrains.yaml.YAMLTokenTypes
 import org.jetbrains.yaml.psi.YAMLAnchor
 import org.jetbrains.yaml.psi.YAMLBlockScalar
 import org.jetbrains.yaml.psi.YAMLFile
@@ -62,6 +63,8 @@ object VaultEditorOps {
     const val IN_FLOW = "This value is inside { } or [ ]. Ansible needs a !vault value written as a block, so put the " +
         "value on a line of its own first."
     const val TOO_MANY_COMMENTS = "This value has more than one comment around it. Move the comments out of it first."
+    const val KEEPS_BREAKS = "This block keeps its trailing blank lines (|+ or >+). Change its header to | or |- first, " +
+        "or select the whole file."
     const val FILE_CHANGED = "The file changed while the password was asked for. Select the text again."
 
     private const val VAULT_TAG = "!vault"
@@ -86,7 +89,8 @@ object VaultEditorOps {
             ?: throw Refused(if (file.findElementAt(trimmed.startOffset)?.let { inFlowCollection(it) } == true) IN_FLOW else SELECT_ONE_VALUE)
         value.problem?.let { throw Refused(it) }
         if (value.tag == VAULT_TAG) throw Refused(ALREADY_VAULT)
-        return Plan(document.modificationStamp, value.start, value.end, value.scalar.textValue, value.slot)
+        val secret = yamlValue(value.scalar) ?: throw Refused(KEEPS_BREAKS)
+        return Plan(document.modificationStamp, value.start, value.end, secret, value.slot)
     }
 
     fun planDecrypt(project: Project?, editor: Editor): Plan {
@@ -112,7 +116,9 @@ object VaultEditorOps {
         val slot = plan.slot
         val text = if (slot == null) vault else {
             val pad = " ".repeat(slot.indent)
-            val properties = listOfNotNull(slot.anchor, VAULT_TAG).joinToString(" ")
+            // The tag goes first: YAML takes either order, but the IDE's YAML support only sees a tag that comes before
+            // the anchor.
+            val properties = listOfNotNull(VAULT_TAG, slot.anchor).joinToString(" ")
             " $properties |" + (slot.comment?.let { " $it" } ?: "") + "\n" + vault.lines().joinToString("\n") { pad + it }
         }
         write(project, editor, plan, text)
@@ -199,21 +205,24 @@ object VaultEditorOps {
             else -> return null
         }
         val chars = document.charsSequence
-        val tag = scalar.tag
-        val valueStart = minOf(scalar.textRange.startOffset, tag?.textRange?.startOffset ?: Int.MAX_VALUE)
         val valueEnd = scalar.textRange.startOffset + scalar.text.trimEnd().length
-        if (valueEnd <= valueStart || valueStart < indicatorEnd) return null
+        if (valueEnd <= indicatorEnd) return null
 
-        // Everything between the `:` or `-` and the end of the value: an anchor and comments have to be kept.
+        // Everything between the `:` or `-` and the end of the value: an anchor and comments have to be kept, and the
+        // tag is read here too, because YAMLValue.getTag() only finds a tag written before the anchor.
         val leaves = generateSequence(file.findElementAt(indicatorEnd)) { PsiTreeUtil.nextLeaf(it) }
             .takeWhile { it.textRange.startOffset < valueEnd }
             .toList()
+        val tags = leaves.filter { it.node.elementType == YAMLTokenTypes.TAG }
+        val tag = tags.singleOrNull()
         val anchors = leaves.mapNotNull { PsiTreeUtil.getParentOfType(it, YAMLAnchor::class.java, false) }.distinct()
         val innerComments = leaves.filterIsInstance<PsiComment>().map { it.text.trim() }
+        val valueStart = (tags + anchors + scalar).minOf { it.textRange.startOffset }
+        if (valueEnd <= valueStart || valueStart < indicatorEnd) return null
 
         // Where the scalar itself starts, after the anchor and the tag.
         var bodyStart = valueStart
-        for (property in listOfNotNull(tag) + anchors) bodyStart = maxOf(bodyStart, property.textRange.endOffset)
+        for (property in tags + anchors) bodyStart = maxOf(bodyStart, property.textRange.endOffset)
         while (bodyStart < valueEnd && (chars[bodyStart] == ' ' || chars[bodyStart] == '\t')) bodyStart++
 
         val contentStart: Int
@@ -256,7 +265,7 @@ object VaultEditorOps {
         val problem = when {
             inFlowCollection(scalar) -> IN_FLOW
             trailing.isNotEmpty() && !restIsComment -> SELECT_ONE_VALUE
-            anchors.size > 1 -> SELECT_ONE_VALUE
+            anchors.size > 1 || tags.size > 1 -> SELECT_ONE_VALUE
             comments.size > 1 -> TOO_MANY_COMMENTS
             else -> null
         }
@@ -270,6 +279,43 @@ object VaultEditorOps {
             slot = ValueSlot(column + 2, anchors.singleOrNull()?.text, comments.singleOrNull()),
             problem = problem,
         )
+    }
+
+    /**
+     * The text YAML, and so Ansible, reads for [scalar], or null for a block that keeps its trailing blank lines (a `+`
+     * in its header), which isn't worked out here.
+     *
+     * The IDE's text value of a block stops at the block's last line with text, whatever the header says. YAML keeps
+     * that line's break unless the header has a `-`, and only when the input has one: a block that ends the file
+     * without a final line break has none.
+     */
+    internal fun yamlValue(scalar: YAMLScalar): String? {
+        val text = scalar.textValue
+        if (scalar !is YAMLBlockScalar) return text
+        val header = blockHeader(scalar) ?: return null
+        if ('+' in header) return null
+        val content = text.trimEnd('\n')
+        if ('-' in header || content.isEmpty()) return content
+        val lastLineEnd = scalar.textRange.startOffset + scalar.text.trimEnd().length
+        val contents = scalar.containingFile.viewProvider.contents
+        val breakAfter = StringUtil.indexOf(contents, '\n', lastLineEnd, contents.length) >= 0
+        return if (breakAfter) content + "\n" else content
+    }
+
+    /** The `|` or `>` that opens [scalar], with its indentation and chomping indicators, or null if there is none. */
+    private fun blockHeader(scalar: YAMLBlockScalar): String? {
+        val end = scalar.textRange.endOffset
+        var leaf: PsiElement? = PsiTreeUtil.firstChild(scalar)
+        while (leaf != null && leaf.textRange.startOffset < end) {
+            val property = leaf.text.isBlank() || leaf is PsiComment || leaf.node.elementType == YAMLTokenTypes.TAG ||
+                PsiTreeUtil.getParentOfType(leaf, YAMLAnchor::class.java, false) != null
+            if (!property) {
+                val header = leaf.text.takeWhile { !it.isWhitespace() && it != '#' }
+                return header.takeIf { it.startsWith("|") || it.startsWith(">") }
+            }
+            leaf = PsiTreeUtil.nextLeaf(leaf)
+        }
+        return null
     }
 
     /** The offset just after the `:` that follows a key, or null when there is none. */
