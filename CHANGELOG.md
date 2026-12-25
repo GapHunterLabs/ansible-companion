@@ -41,7 +41,6 @@
     recognized by its path.
   - An upper-case `.YML` or `.YAML` file is now read anywhere, not only in
     the folders the path recognizes.
-  - A file that starts with a byte order mark is read past it.
 
 ## [2026.6.1]
 

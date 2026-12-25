@@ -42,6 +42,20 @@ class AnsibleFileTypeOverriderTest : BasePlatformTestCase() {
         assertNull(overrider.getOverriddenFileType(pod))
     }
 
+    /**
+     * The IDE already drops a byte order mark before the detector sees a file: both the stream the overrider reads and
+     * the text the annotators read come without it. The detector drops one too, in case a caller passes raw text.
+     */
+    fun `test the IDE hands over a file's text without its byte order mark`() {
+        val bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+        val file = myFixture.tempDirFixture.createFile("bom-text.yml")
+        com.intellij.openapi.application.WriteAction.runAndWait<Throwable> {
+            file.setBinaryContent(bom + "- hosts: all\n".toByteArray())
+        }
+        assertEquals("the stream", "- hosts: all\n", String(file.inputStream.use { it.readBytes() }, Charsets.UTF_8))
+        assertEquals("the PSI text", "- hosts: all\n", com.intellij.psi.PsiManager.getInstance(project).findFile(file)!!.text)
+    }
+
     fun `test a binary file named yml doesn't break it`() {
         val file = myFixture.tempDirFixture.createFile("blob.yml")
         com.intellij.openapi.application.WriteAction.runAndWait<Throwable> {

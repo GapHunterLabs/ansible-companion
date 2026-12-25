@@ -61,7 +61,10 @@ object AnsibleFileDetector {
     /** A key of a block mapping as an inventory writes hosts: `web1:`, `10.0.0.5:`, `www[01:50].example.com:`. */
     private val HOST_ENTRY = Regex("""^[^\s\-\[{#][^#]*?:(\s|$)""")
 
-    /** A byte order mark, which some editors write before the first line. */
+    /**
+     * A byte order mark, which some editors write before the first line. The IDE drops it before the overrider and the
+     * annotators pass a file's text here; this drops one too, for a caller that passes raw text.
+     */
     private val BYTE_ORDER_MARK = Char(0xFEFF).toString()
 
     /** Lines of YAML read, not counting comments, blank lines and document markers. */
