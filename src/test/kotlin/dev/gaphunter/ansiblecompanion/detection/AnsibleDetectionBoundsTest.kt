@@ -128,6 +128,14 @@ class AnsibleDetectionBoundsTest {
         assertTrue("Windows separators", pathAlone("C:\\work\\playbooks\\site.yml"))
     }
 
+    @Test
+    fun aRolesFolderHigherUpInThePathDoesNotHideTheRole() {
+        assertTrue(pathAlone("/home/dev/roles/archive/project/roles/web/tasks/main.yml"))
+        assertTrue("Windows separators", pathAlone("C:\\roles\\old\\repo\\roles\\db\\handlers\\main.yml"))
+        assertFalse("no role folder after either", pathAlone("/home/roles/x/project/roles/web/templates/app.yml"))
+        assertFalse("the file itself is named like a role folder", pathAlone("roles/web/tasks.yml"))
+    }
+
     // A byte order mark
 
     @Test
