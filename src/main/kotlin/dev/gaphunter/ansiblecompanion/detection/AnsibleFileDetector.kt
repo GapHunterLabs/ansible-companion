@@ -9,16 +9,32 @@ package dev.gaphunter.ansiblecompanion.detection
  * validated with plain JUnit without spinning up the platform. Wired to
  * the real platform via AnsibleFileTypeOverrider.
  *
+ * The path counts inside a role (`roles/<role>/tasks/` and the other role
+ * folders) and in a `playbooks` folder: right inside it, or in the folders
+ * it holds next to its playbooks (`group_vars/`, `host_vars/`, `vars/`,
+ * `tasks/`, `handlers/`, `inventory/`). A `playbooks` folder further up the
+ * path doesn't claim what sits below it.
+ *
  * Content is read as YAML structure, not as text: a word only counts as a
- * key of a top-level list item (a play or a task) or of the inventory's
- * `all:` group. `extra_hosts:`, a Kubernetes `tls[].hosts`, a Taskfile's
- * `tasks:` mapping, GitLab CI's `when:` and a commented-out `# hosts:` are
- * all left alone. Comments, blank lines and document markers don't use up
- * the lines that are read.
+ * key of a top-level list item (a play or a task) or of an inventory group.
+ * A group's `hosts:` counts only when it holds a mapping of hosts, and
+ * `hosts:`, `children:` or `vars:` count under `all:`. A file with
+ * `apiVersion:` and `kind:` at its root is a Kubernetes manifest and is
+ * never claimed by its content. `extra_hosts:`, a Kubernetes `tls[].hosts`,
+ * Helm's `ingress.hosts` list, a Taskfile's `tasks:` mapping, GitLab CI's
+ * `when:` and a commented-out `# hosts:` are all left alone. Comments, blank
+ * lines, document markers and a byte order mark don't use up the lines that
+ * are read.
  */
 object AnsibleFileDetector {
 
     private val ROLE_SUBDIRS = setOf("tasks", "handlers", "defaults", "vars", "meta", "library")
+
+    /** Folders a playbooks folder holds next to its playbooks. */
+    private val PLAYBOOK_SUBDIRS = setOf("group_vars", "host_vars", "vars", "tasks", "handlers", "inventory", "inventories")
+
+    /** Of those, the ones that may hold one folder per group or host (`group_vars/webservers/vault.yml`). */
+    private val PER_NAME_SUBDIRS = setOf("group_vars", "host_vars")
 
     /** Keys that only a play has. */
     private val PLAY_KEYS = setOf("hosts", "import_playbook", "ansible.builtin.import_playbook")
@@ -31,8 +47,9 @@ object AnsibleFileDetector {
     )
 
     /**
-     * An inventory: any group (`webservers:`) holding `hosts:`, or `all:` holding hosts, child groups or vars.
-     * `children:` alone under another key is too common elsewhere (navigation trees) to count.
+     * An inventory: any group (`webservers:`) holding `hosts:` with a mapping of hosts under it, or `all:` holding
+     * hosts, child groups or vars. `children:` alone under another key is too common elsewhere (navigation trees) to
+     * count.
      */
     private val ALL_GROUP_KEYS = setOf("hosts", "children", "vars")
 
@@ -40,6 +57,12 @@ object AnsibleFileDetector {
     private val FQCN = Regex("""[a-z0-9_]+\.[a-z0-9_]+\.[a-z0-9_]+""")
 
     private val KEY = Regex("""^([A-Za-z_][\w.\-]*)\s*:(\s|$)""")
+
+    /** A key of a block mapping as an inventory writes hosts: `web1:`, `10.0.0.5:`, `www[01:50].example.com:`. */
+    private val HOST_ENTRY = Regex("""^[^\s\-\[{#][^#]*?:(\s|$)""")
+
+    /** A byte order mark, which some editors write before the first line. */
+    private val BYTE_ORDER_MARK = Char(0xFEFF).toString()
 
     /** Lines of YAML read, not counting comments, blank lines and document markers. */
     private const val MAX_MEANINGFUL_LINES = 60
@@ -65,13 +88,24 @@ object AnsibleFileDetector {
     }
 
     private fun pathSignalsAnsible(path: String): Boolean {
-        val segments = path.split('/')
-        if (segments.contains("playbooks")) return true
+        val folders = path.split('/').dropLast(1)
+        return folders.indices.any { isRoleFolder(folders, it) || isPlaybooksFolder(folders, it) }
+    }
 
-        val rolesIdx = segments.indexOf("roles")
-        if (rolesIdx in 0..(segments.size - 3) && segments[rolesIdx + 2] in ROLE_SUBDIRS) return true
+    /** `roles/<role>/tasks/` (or another role folder) starts at [i], at any depth below it. */
+    private fun isRoleFolder(folders: List<String>, i: Int) =
+        folders[i] == "roles" && i + 2 < folders.size && folders[i + 2] in ROLE_SUBDIRS
 
-        return false
+    /** The file sits right inside the `playbooks` folder at [i], or in a folder it holds next to its playbooks. */
+    private fun isPlaybooksFolder(folders: List<String>, i: Int): Boolean {
+        if (folders[i] != "playbooks") return false
+        val below = folders.subList(i + 1, folders.size)
+        return when (below.size) {
+            0 -> true
+            1 -> below[0] in PLAYBOOK_SUBDIRS
+            2 -> below[0] in PER_NAME_SUBDIRS
+            else -> false
+        }
     }
 
     private fun contentSignalsAnsible(content: String): Boolean {
@@ -79,11 +113,15 @@ object AnsibleFileDetector {
         var topLevelKey: String? = null
         var read = 0
         var rootIsMapping: Boolean? = null
+        var inventory = false
+        var hostsAwaitValue = false
+        var rootHasApiVersion = false
+        var rootHasKind = false
 
         fun itemIsAnsible(keys: List<String>): Boolean =
             keys.any { it in PLAY_KEYS } || keys.any { FQCN.matches(it) } || keys.count { it in TASK_KEYS } >= 2
 
-        for (raw in content.lineSequence()) {
+        for (raw in content.removePrefix(BYTE_ORDER_MARK).lineSequence()) {
             val line = raw.trimEnd('\r')
             val trimmed = line.trim()
             if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed == "---" || trimmed == "...") continue
@@ -92,6 +130,11 @@ object AnsibleFileDetector {
             val indent = line.length - line.trimStart(' ').length
             val isItem = trimmed == "-" || trimmed.startsWith("- ")
             if (rootIsMapping == null) rootIsMapping = !isItem
+            if (hostsAwaitValue) {
+                // `hosts:` of a group holds a mapping of hosts; a list (Helm's ingress, Istio) or a sibling key doesn't.
+                hostsAwaitValue = false
+                if (indent > 2 && !isItem && HOST_ENTRY.containsMatchIn(trimmed)) inventory = true
+            }
             if (indent == 0 && isItem) {
                 // A compact list under a key of a mapping (`jobs:` then `- name:`) isn't a list of plays or tasks.
                 if (rootIsMapping == true) continue
@@ -105,14 +148,25 @@ object AnsibleFileDetector {
                 if (itemIsAnsible(itemKeys)) return true
                 itemKeys = mutableListOf()
                 topLevelKey = KEY.find(trimmed)?.groupValues?.get(1)
+                if (topLevelKey == "apiVersion") rootHasApiVersion = true
+                if (topLevelKey == "kind") rootHasKind = true
                 continue
             }
             if (indent == 2) {
-                val key = KEY.find(trimmed)?.groupValues?.get(1) ?: continue
-                if (topLevelKey != null && (key == "hosts" || (topLevelKey == "all" && key in ALL_GROUP_KEYS))) return true
+                val match = KEY.find(trimmed) ?: continue
+                val key = match.groupValues[1]
+                if (topLevelKey != null) {
+                    if (topLevelKey == "all" && key in ALL_GROUP_KEYS) {
+                        inventory = true
+                    } else if (key == "hosts") {
+                        val value = trimmed.substring(match.range.last + 1).trim()
+                        hostsAwaitValue = value.isEmpty() || value.startsWith("#")
+                    }
+                }
                 if (topLevelKey == null && rootIsMapping == false) itemKeys += key
             }
         }
-        return itemIsAnsible(itemKeys)
+        val kubernetesManifest = rootHasApiVersion && rootHasKind
+        return (inventory && !kubernetesManifest) || itemIsAnsible(itemKeys)
     }
 }
