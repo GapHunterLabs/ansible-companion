@@ -9,14 +9,15 @@ is nothing to disclose beyond what's below.
 ## What this plugin collects
 
 **Nothing.** Ansible Companion does not collect, transmit, or sell
-any data — no source code, no file contents, no usage analytics, no
+any data: no source code, no file contents, no usage analytics, no
 telemetry, no crash reports, no personally identifiable information.
 
 ## What it keeps on your machine
 
 To decide when to show its one-time rating prompt, the plugin keeps two values
-in the IDE's own settings on your computer: how many findings it has shown and
-whether you have answered the prompt. Neither is ever sent anywhere.
+in the IDE's own settings on your computer: how many times you have encrypted
+or decrypted with Ansible Vault successfully, and whether you have answered
+the prompt. Neither is ever sent anywhere.
 
 The plugin also keeps the date it first ran in your IDE (version 2026.6.0 or
 later). It uses that date only to know whether this installation keeps the

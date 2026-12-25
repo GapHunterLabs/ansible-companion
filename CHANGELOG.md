@@ -41,6 +41,14 @@
     recognized by its path.
   - An upper-case `.YML` or `.YAML` file is now read anywhere, not only in
     the folders the path recognizes.
+- **A handler with `listen:` is checked like any other task.** Its
+  `listen:` was read as a second module, so no safety check ran on it.
+- **A missing `no_log` is flagged for `url_password` in `uri` and
+  `get_url`, and for `community.general.htpasswd`.** `url_password` is the
+  option's own name and `password` only its alias, and the collection name
+  of `htpasswd` wasn't on the list.
+- **The privacy notice says what the rating prompt counts:** successful
+  Ansible Vault encryptions and decryptions, not findings.
 
 ## [2026.6.1]
 
