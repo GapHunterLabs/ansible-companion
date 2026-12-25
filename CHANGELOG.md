@@ -6,6 +6,18 @@
 
 ### Fixed
 
+- **Encrypting a value in a YAML file wrote a vault Ansible couldn't load.**
+  The vault text replaced the value as it was, without the `!vault` tag and
+  without indentation, so the file was invalid YAML, or YAML read the vault
+  as a plain string. A value, or its whole `key: value` line, now becomes
+  `key: !vault |` and a block indented under the key, the way
+  `ansible-vault encrypt_string` writes it, and keeps its anchor and its
+  comment. Decrypting a `!vault` value puts the secret back in place as a
+  quoted string, or as a `|` block when it has several lines, so a value
+  such as `yes` or `0123` stays a string. In a YAML file, any other
+  selection (part of a value, several keys, a value inside `{ }` or `[ ]`)
+  is refused with a message that says why, before the password is asked.
+  The whole file, and files that aren't YAML, work as before.
 - **Decrypting a vault with Windows line breaks failed with an IDE error
   that quoted part of the secret.** The decrypted text now goes into the
   file with LF line breaks, and any other error after decryption is a
