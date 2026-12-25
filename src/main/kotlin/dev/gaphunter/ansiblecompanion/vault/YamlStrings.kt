@@ -7,8 +7,9 @@ package dev.gaphunter.ansiblecompanion.vault
  * - One line goes in single quotes.
  * - Several lines go in a literal block (`|`, or `|-` without a final line break) when a block holds the text exactly.
  * - Anything else goes in double quotes with escapes: control characters, the characters YAML 1.1 reads as line breaks
- *   (U+0085, U+2028, U+2029), a byte order mark, a first line that starts with a space or a tab, a last line of spaces
- *   only, more than one final line break, or a text that is only line breaks.
+ *   (U+0085, U+2028, U+2029), a byte order mark, a first line that is empty or starts with a space or a tab, a line of
+ *   spaces only, more than one final line break, or a text that is only line breaks. A block with an empty first line
+ *   or a line of spaces is valid YAML, but the IDE's text value of such a block can be wrong (see VaultEditorOps).
  */
 internal object YamlStrings {
 
@@ -34,9 +35,9 @@ internal object YamlStrings {
         val finalBreaks = text.length - content.length
         if (content.isEmpty() || finalBreaks > 1) return null
         val lines = content.split('\n')
-        val first = lines.first { it.isNotEmpty() }
-        if (first[0] == ' ' || first[0] == '\t') return null
-        if (lines.last().isBlank()) return null
+        val first = lines.first()
+        if (first.isEmpty() || first[0] == ' ' || first[0] == '\t') return null
+        if (lines.any { it.isNotEmpty() && it.isBlank() } || lines.last().isBlank()) return null
         if (lines.any { line -> line.any { it != '\t' && !printable(it) } }) return null
         val pad = " ".repeat(indent)
         val body = lines.joinToString("\n") { if (it.isEmpty()) "" else pad + it }

@@ -65,6 +65,8 @@ object VaultEditorOps {
     const val TOO_MANY_COMMENTS = "This value has more than one comment around it. Move the comments out of it first."
     const val KEEPS_BREAKS = "This block keeps its trailing blank lines (|+ or >+). Change its header to | or |- first, " +
         "or select the whole file."
+    const val LEADING_BLANK_LINE = "This block starts with a blank line. Remove it first, or select the whole file."
+    const val SPACES_ONLY_LINE = "This block has a line of only spaces. Empty that line first, or select the whole file."
     const val FILE_CHANGED = "The file changed while the password was asked for. Select the text again."
 
     private const val VAULT_TAG = "!vault"
@@ -89,7 +91,9 @@ object VaultEditorOps {
             ?: throw Refused(if (file.findElementAt(trimmed.startOffset)?.let { inFlowCollection(it) } == true) IN_FLOW else SELECT_ONE_VALUE)
         value.problem?.let { throw Refused(it) }
         if (value.tag == VAULT_TAG) throw Refused(ALREADY_VAULT)
-        val secret = yamlValue(value.scalar) ?: throw Refused(KEEPS_BREAKS)
+        val scalar = value.scalar
+        val secret = yamlValue(scalar)
+            ?: throw Refused((scalar as? YAMLBlockScalar)?.let { misreadLines(it) } ?: KEEPS_BREAKS)
         return Plan(document.modificationStamp, value.start, value.end, secret, value.slot)
     }
 
@@ -282,8 +286,8 @@ object VaultEditorOps {
     }
 
     /**
-     * The text YAML, and so Ansible, reads for [scalar], or null for a block that keeps its trailing blank lines (a `+`
-     * in its header), which isn't worked out here.
+     * The text YAML, and so Ansible, reads for [scalar], or null for a block whose text isn't worked out here: one that
+     * keeps its trailing blank lines (a `+` in its header), and one with the lines [misreadLines] refuses.
      *
      * The IDE's text value of a block stops at the block's last line with text, whatever the header says. YAML keeps
      * that line's break unless the header has a `-`, and only when the input has one: a block that ends the file
@@ -293,13 +297,41 @@ object VaultEditorOps {
         val text = scalar.textValue
         if (scalar !is YAMLBlockScalar) return text
         val header = blockHeader(scalar) ?: return null
-        if ('+' in header) return null
+        if ('+' in header || misreadLines(scalar) != null) return null
         val content = text.trimEnd('\n')
         if ('-' in header || content.isEmpty()) return content
         val lastLineEnd = scalar.textRange.startOffset + scalar.text.trimEnd().length
         val contents = scalar.containingFile.viewProvider.contents
         val breakAfter = StringUtil.indexOf(contents, '\n', lastLineEnd, contents.length) >= 0
         return if (breakAfter) content + "\n" else content
+    }
+
+    /**
+     * The refusal for blank lines whose text the IDE's text value of [scalar] gets wrong, or null when there are none.
+     *
+     * In IntelliJ IDEA 2025.2.6.2, a `|` block that starts with two blank lines reads with one, and a line of only
+     * spaces, longer than the indentation, inside a block joins the line before it. One blank first line reads right,
+     * but any blank first line is refused, and so is any line of only spaces in the block or right after it: one rule
+     * that covers what was seen and what lies next to it.
+     */
+    private fun misreadLines(scalar: YAMLBlockScalar): String? {
+        // Spaces at the very end, with no line break after them, are the start of the next line, not part of the block.
+        val lines = scalar.text.trimEnd(' ', '\t').substringAfter('\n', "").lines()
+        val lastText = lines.indexOfLast { it.isNotBlank() }
+        if (lastText > 0 && lines.first().isBlank()) return LEADING_BLANK_LINE
+        if (lines.take(lastText.coerceAtLeast(0)).any { it.isNotEmpty() && it.isBlank() }) return SPACES_ONLY_LINE
+        // The blank lines after the last line with text are read from the file, because the block's own text may leave
+        // them out, and YAML reads a line of spaces longer than the indentation there as content.
+        val contents = scalar.containingFile.viewProvider.contents
+        var lineEnd = StringUtil.indexOf(contents, '\n', scalar.textRange.startOffset + scalar.text.trimEnd().length, contents.length)
+        while (lineEnd >= 0) {
+            val next = StringUtil.indexOf(contents, '\n', lineEnd + 1, contents.length)
+            val line = contents.subSequence(lineEnd + 1, if (next < 0) contents.length else next)
+            if (line.isNotBlank()) break
+            if (line.isNotEmpty()) return SPACES_ONLY_LINE
+            lineEnd = next
+        }
+        return null
     }
 
     /** The `|` or `>` that opens [scalar], with its indentation and chomping indicators, or null if there is none. */

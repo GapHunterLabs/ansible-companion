@@ -132,6 +132,25 @@ class VaultYamlValueTest : BasePlatformTestCase() {
         assertEquals("2", YAMLUtil.getQualifiedKeyInFile(reparsed(), "b")?.valueText)
     }
 
+    fun `test a block with a line of only spaces is refused, and the indentation of the next key is not such a line`() {
+        for (yaml in listOf(
+            "a: 1\nsecret: |-\n  l1\n    \n  l2\nb: 2\n",
+            "a: 1\nsecret: |\n  l1\n  \n  l2\nb: 2\n",
+            "a: 1\nsecret: |\n  l1\n    \nb: 2\n",
+            "a: 1\nsecret: |\n  l1\n  \nb: 2\n",
+        )) {
+            open(yaml)
+            selectValue("secret")
+            assertRefused(VaultEditorOps.SPACES_ONLY_LINE) { encrypt() }
+        }
+        val nested = "db:\n  cert: |\n    line1\n    line2\n  user: admin\n"
+        open(nested)
+        selectValue("db", "cert")
+        encrypt()
+        assertEncryptedUnder("  cert: !vault |", 4)
+        assertEquals("line1\nline2\n", String(AnsibleVaultCipher.decrypt(scalar("db", "cert").textValue, "pw"), Charsets.UTF_8))
+    }
+
     fun `test a file with YAML errors is refused unless the whole file is selected`() {
         // Two tags on one node is a parse error for the platform's YAML parser.
         open("b: <selection>x</selection>\nc: !one !two y\n")
@@ -319,12 +338,15 @@ class VaultYamlValueTest : BasePlatformTestCase() {
             "a: &p !!str |\n  l1\nb: *p\n" to "l1\n",
             "a: !!str &p |\n  l1\nb: *p\n" to "l1\n",
         )
-        // No text rather than a wrong one: `|+` and `>+` keep every trailing blank line, which isn't worked out, and the
-        // IDE's text value of a block whose first line is blank loses that line (PyYAML reads `\na\n` for the first two
-        // and `\na` for the third).
+        // No text rather than a wrong one. `|+` and `>+` keep every trailing blank line, which isn't worked out. The
+        // IDE's text value reads `|` then two blank lines then `a` as `\na\n` (PyYAML: `\n\na\n`), and joins a line of
+        // only spaces, longer than the indentation, to the line before it. Any blank first line, and any line of only
+        // spaces in the block or right after it, is refused.
         val unread = listOf(
             "a: |+\n  l1\n  l2\n\n\nb: 1\n", "a: >+2\n  l1\n\nb: 1\n",
-            "a: |\n\n  a\nb: 1\n", "a: >\n\n  a\nb: 1\n", "a: |-\n  \n  a\nb: 1\n",
+            "a: |\n\n  a\nb: 1\n", "a: |\n\n\n  a\nb: 1\n", "a: >\n\n  a\nb: 1\n", "a: |-\n  \n  a\nb: 1\n",
+            "a: |-\n  a\n    \n  b\nb: 1\n", "a: |\n  l1\n  \n  l2\nb: 1\n", "a: |\n  x\n    \nb: 1\n",
+            "a: |\n  x\n  \nb: 1\n",
         )
         val mismatches = mutableListOf<String>()
         for ((yaml, expected) in cases + unread.map { it to null }) {
@@ -342,7 +364,7 @@ class VaultYamlValueTest : BasePlatformTestCase() {
     fun `test every decrypted form reads back as exactly the decrypted text`() {
         val texts = listOf(
             "s3cret", "it's", "", "yes", "0123", "null", "  spaced  ", "tab\there", "a: b # c",
-            "l1\nl2\n", "l1\nl2", "a\n\nb\n", "\n\na\n", "\na", "a\n  \nb", "first\n  indented later\n",
+            "l1\nl2\n", "l1\nl2", "a\n\nb\n", "\n\na\n", "\na", "a\n  \nb", "a\n \nb\n", "first\n  indented later\n",
             "a\n\n", "\n", " lead\nx", "\tlead\nx", "x\n  ", "a\"b\\c\n\n",
         )
         // Every form is tried, and every mismatch is reported at once.
