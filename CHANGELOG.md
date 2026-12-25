@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [2026.6.2]
+
 ### Fixed
 
 - **Encrypting a value in a YAML file wrote a vault Ansible couldn't load.**
@@ -35,7 +37,7 @@
   - A `playbooks` folder high up in a path no longer claims every YAML
     file below it. The path counts for files right inside a `playbooks`
     folder, or in its `group_vars`, `host_vars`, `vars`, `tasks`,
-    `handlers` and `inventory` folders. Any other file is claimed only
+    `handlers`, `inventory` and `inventories` folders. Any other file is claimed only
     by its content.
   - A role inside a repository that sits under another `roles` folder is
     recognized by its path.
@@ -348,7 +350,8 @@
   YAML.
 - Role support, multi-environment variable preview.
 
-[Unreleased]: https://github.com/GapHunterLabs/ansible-companion/compare/2026.6.1...HEAD
+[Unreleased]: https://github.com/GapHunterLabs/ansible-companion/compare/2026.6.2...HEAD
+[2026.6.2]: https://github.com/GapHunterLabs/ansible-companion/compare/2026.6.1...2026.6.2
 [2026.6.1]: https://github.com/GapHunterLabs/ansible-companion/compare/2026.6.0...2026.6.1
 [2026.6.0]: https://github.com/GapHunterLabs/ansible-companion/compare/2026.5.0...2026.6.0
 [2026.5.0]: https://github.com/GapHunterLabs/ansible-companion/compare/2026.4.0...2026.5.0
