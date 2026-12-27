@@ -8,6 +8,7 @@ import dev.gaphunter.ansiblecompanion.licensing.LicenseCache
 import dev.gaphunter.ansiblecompanion.detection.AnsibleFileDetector
 import org.jetbrains.yaml.psi.YAMLDocument
 import org.jetbrains.yaml.psi.YAMLKeyValue
+import org.jetbrains.yaml.psi.YAMLMapping
 import org.jetbrains.yaml.psi.YAMLSequence
 import org.jetbrains.yaml.psi.YAMLSequenceItem
 
@@ -100,8 +101,14 @@ class AnsibleSecurityAnnotator : Annotator {
      * neither. The folder doesn't decide it: a playbook may sit below a
      * folder named `tasks`, and a task file outside one.
      * [AnsibleFileDetector] has already decided the file is Ansible.
+     *
+     * A task is a mapping. An item whose value is a list or a scalar
+     * isn't one, and is ruled out first: [YAMLSequenceItem.getKeysValues]
+     * reads the first mapping anywhere below the item, so the outer item
+     * of `- - name: x` would otherwise show the inner item's keys.
      */
     internal fun isTaskPositioned(sequenceItem: YAMLSequenceItem): Boolean {
+        if (sequenceItem.value !is YAMLMapping) return false
         val sequence = sequenceItem.parent as? YAMLSequence ?: return false
         val owningKeyValue = sequence.parent as? YAMLKeyValue
         if (owningKeyValue != null) return owningKeyValue.keyText in TASK_LIST_OWNER_KEYS

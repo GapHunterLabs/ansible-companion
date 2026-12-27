@@ -2,20 +2,35 @@ package dev.gaphunter.ansiblecompanion.security
 
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import org.jetbrains.yaml.psi.YAMLMapping
 import org.jetbrains.yaml.psi.YAMLScalar
 import org.jetbrains.yaml.psi.YAMLSequenceItem
 
 /**
- * Which list items the safety checks read as tasks, decided by the YAML alone. The item under test is named `t`.
+ * Which list items the safety checks read as tasks, decided by the YAML alone. The item under test is the one whose
+ * own mapping has `name: t`. Not `keysValues`, which reads the first mapping anywhere below an item, so it would also
+ * match the outer item of `- - name: t`.
  */
 class TaskPositionTest : BasePlatformTestCase() {
 
-    private fun positioned(yaml: String): Boolean {
+    private fun items(yaml: String): List<YAMLSequenceItem> {
         val file = myFixture.configureByText("any.yml", yaml.trimIndent() + "\n")
-        val item = PsiTreeUtil.findChildrenOfType(file, YAMLSequenceItem::class.java).first { candidate ->
-            candidate.keysValues.any { it.keyText == "name" && (it.value as? YAMLScalar)?.textValue == "t" }
+        return PsiTreeUtil.findChildrenOfType(file, YAMLSequenceItem::class.java).toList()
+    }
+
+    private fun positioned(yaml: String): Boolean {
+        val item = items(yaml).single { candidate ->
+            ((candidate.value as? YAMLMapping)?.getKeyValueByKey("name")?.value as? YAMLScalar)?.textValue == "t"
         }
         return AnsibleSecurityAnnotator().isTaskPositioned(item)
+    }
+
+    fun `test an item whose value is a list or a scalar is not a task`() {
+        val nested = items("- - name: t\n    ansible.builtin.ping:\n")
+        assertEquals("the outer item and the inner one", 2, nested.size)
+        assertFalse("the outer item, whose value is a list", AnsibleSecurityAnnotator().isTaskPositioned(nested[0]))
+        assertFalse("a scalar item", AnsibleSecurityAnnotator().isTaskPositioned(items("- ansible.builtin.ping\n").single()))
+        assertFalse("an empty item", AnsibleSecurityAnnotator().isTaskPositioned(items("-\n- name: x\n").first()))
     }
 
     fun `test a top-level task is a task`() {
