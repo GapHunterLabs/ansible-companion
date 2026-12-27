@@ -170,7 +170,11 @@ turned off or given another severity.
 All available as an optional paid tier, together with the ansible-core
 2.20 migration check above. Vault encrypt/decrypt and the file-type
 detection that leaves Kubernetes, Helm and Docker Compose YAML alone stay
-free.
+free. Detection reads a file's path, its name and its first lines; a
+Compose file under another name than `compose.yaml` or
+`docker-compose.yml` (or their variants), with a service named `hosts`
+whose keys all hold mappings, still reads as an inventory, since the same
+text is one.
 
 Multi-environment variable preview isn't built yet.
 

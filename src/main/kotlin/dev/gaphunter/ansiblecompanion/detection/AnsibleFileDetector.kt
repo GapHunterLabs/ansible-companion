@@ -17,8 +17,15 @@ package dev.gaphunter.ansiblecompanion.detection
  *
  * Content is read as YAML structure, not as text: a word only counts as a
  * key of a top-level list item (a play or a task) or of an inventory group.
- * A group's `hosts:` counts only when it holds a mapping of hosts, and
- * `hosts:`, `children:` or `vars:` count under `all:`. A file with
+ * A group's `hosts:` counts only when every entry under it can be a host:
+ * nothing, `~` or `null`, a mapping, an anchor or an alias. Ansible's YAML
+ * inventory stops on a host whose value is text or a list, and that is how
+ * a Docker Compose service, network or volume named `hosts` reads.
+ * `hosts:`, `children:` or `vars:` count under `all:`. A file named like a
+ * Compose file (`compose.yaml`, `docker-compose.yml` and their variants) is
+ * never claimed as an inventory: a `hosts` service whose keys all hold
+ * mappings is a valid inventory too, so only the name tells them apart. A
+ * playbook or a role's task file with such a name is still claimed. A file with
  * `apiVersion:` and `kind:` at its root is a Kubernetes manifest and is
  * never claimed by its content. `extra_hosts:`, a Kubernetes `tls[].hosts`,
  * Helm's `ingress.hosts` list, a Taskfile's `tasks:` mapping, GitLab CI's
@@ -66,6 +73,18 @@ object AnsibleFileDetector {
     /** A key of a block mapping as an inventory writes hosts: `web1:`, `10.0.0.5:`, `www[01:50].example.com:`. */
     private val HOST_ENTRY = Regex("""^[^\s\-\[{#][^#]*?:(\s|$)""")
 
+    /** A host's value that leaves its host vars, if any, to the lines below: nothing, an anchor, a comment. */
+    private val HOST_VALUE_BELOW = Regex("""^(?:&\S+)?\s*(?:#.*)?$""")
+
+    /** A host's value on its own line, after an optional anchor: a null, a flow mapping or an alias. */
+    private val HOST_VALUE_INLINE = Regex("""^(?:&\S+\s+)?(?:~|null|Null|NULL|\{.*|\*\S+)\s*(?:#.*)?$""")
+
+    /**
+     * The names Compose looks for (`compose.yaml`, `compose.yml`, `docker-compose.yaml`, `docker-compose.yml`) and the
+     * variants written next to them (`compose.override.yaml`, `docker-compose.prod.yml`), compared in lower case.
+     */
+    private val COMPOSE_FILE_NAME = Regex("""(?:docker-)?compose(?:\.[\w-]+)*\.ya?ml""")
+
     /**
      * A byte order mark, which some editors write before the first line. The IDE drops it before the overrider and the
      * annotators pass a file's text here; this drops one too, for a caller that passes raw text.
@@ -78,7 +97,8 @@ object AnsibleFileDetector {
     fun looksLikeAnsible(path: String, content: String): Boolean {
         val normalized = normalize(path)
         if (!isYaml(normalized)) return false
-        return pathSignalsAnsible(normalized) || contentSignalsAnsible(content)
+        val composeFile = COMPOSE_FILE_NAME.matches(normalized.substringAfterLast('/').lowercase())
+        return pathSignalsAnsible(normalized) || contentSignalsAnsible(content, composeFile)
     }
 
     /** I/O-free check, so the overrider can skip reading the file when the path alone is already enough. */
@@ -116,13 +136,18 @@ object AnsibleFileDetector {
         }
     }
 
-    private fun contentSignalsAnsible(content: String): Boolean {
+    private fun contentSignalsAnsible(content: String, composeFile: Boolean): Boolean {
         var itemKeys = mutableListOf<String>()
         var topLevelKey: String? = null
         var read = 0
         var rootIsMapping: Boolean? = null
         var inventory = false
-        var hostsAwaitValue = false
+        // A group's `hosts:` being read: its indentation and its entries', how many entries were hosts, and whether the
+        // last one left its value to the lines below it.
+        var hostsIndent: Int? = null
+        var hostEntryIndent: Int? = null
+        var hostEntries = 0
+        var hostValueBelow = false
         var rootHasApiVersion = false
         var rootHasKind = false
         // The indentation of the keys right under the current top-level line: YAML lets each block choose its own.
@@ -132,6 +157,15 @@ object AnsibleFileDetector {
 
         fun itemIsAnsible(keys: List<String>): Boolean =
             keys.any { it in PLAY_KEYS } || keys.any { FQCN.matches(it) } || keys.count { it in TASK_KEYS } >= 2
+
+        /** Closes the `hosts:` being read; [allHosts] says no entry was something a host can't be. */
+        fun endHosts(allHosts: Boolean) {
+            if (allHosts && hostEntries > 0) inventory = true
+            hostsIndent = null
+            hostEntryIndent = null
+            hostEntries = 0
+            hostValueBelow = false
+        }
 
         for (raw in content.removePrefix(BYTE_ORDER_MARK).lineSequence()) {
             val line = raw.trimEnd('\r')
@@ -143,10 +177,38 @@ object AnsibleFileDetector {
             val isItem = trimmed == "-" || trimmed.startsWith("- ")
             if (rootIsMapping == null) rootIsMapping = !isItem
             if (indent > 0 && inBlockScalar) continue
-            if (hostsAwaitValue) {
-                // `hosts:` of a group holds a mapping of hosts; a list (Helm's ingress, Istio) or a sibling key doesn't.
-                hostsAwaitValue = false
-                if (indent > (childIndent ?: 0) && !isItem && HOST_ENTRY.containsMatchIn(trimmed)) inventory = true
+            val hostsAt = hostsIndent
+            if (hostsAt != null) {
+                // `hosts:` of a group holds a mapping of hosts; a list (Helm's ingress, Istio), a sibling key or an
+                // entry holding text (a Compose service named hosts: `image: nginx`) doesn't.
+                if (indent <= hostsAt) {
+                    // The block ends here, and this line is read as usual below.
+                    endHosts(allHosts = true)
+                } else {
+                    val entryAt = hostEntryIndent ?: indent.also { hostEntryIndent = it }
+                    if (indent > entryAt) {
+                        // The first line under an entry with no value of its own: host vars are a mapping, not a list.
+                        if (hostValueBelow && isItem) endHosts(allHosts = false) else hostValueBelow = false
+                    } else if (indent < entryAt || isItem) {
+                        endHosts(allHosts = false)
+                    } else {
+                        hostValueBelow = false
+                        // A line that isn't a key decides nothing.
+                        val entry = HOST_ENTRY.find(trimmed)
+                        if (entry != null) {
+                            val value = trimmed.substring(entry.range.last + 1).trim()
+                            if (HOST_VALUE_BELOW.matches(value)) {
+                                hostEntries++
+                                hostValueBelow = true
+                            } else if (HOST_VALUE_INLINE.matches(value)) {
+                                hostEntries++
+                            } else {
+                                endHosts(allHosts = false)
+                            }
+                        }
+                    }
+                    continue
+                }
             }
             if (indent == 0 && isItem) {
                 // A compact list under a key of a mapping (`jobs:` then `- name:`) isn't a list of plays or tasks.
@@ -182,13 +244,14 @@ object AnsibleFileDetector {
                         inventory = true
                     } else if (key == "hosts") {
                         val value = trimmed.substring(match.range.last + 1).trim()
-                        hostsAwaitValue = value.isEmpty() || value.startsWith("#")
+                        if (value.isEmpty() || value.startsWith("#")) hostsIndent = indent
                     }
                 }
                 if (topLevelKey == null && rootIsMapping == false) itemKeys += key
             }
         }
+        endHosts(allHosts = true)
         val kubernetesManifest = rootHasApiVersion && rootHasKind
-        return (inventory && !kubernetesManifest) || itemIsAnsible(itemKeys)
+        return (inventory && !kubernetesManifest && !composeFile) || itemIsAnsible(itemKeys)
     }
 }

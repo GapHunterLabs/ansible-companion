@@ -70,6 +70,20 @@ class AnsibleFileTypeOverriderTest : BasePlatformTestCase() {
         assertNull(typeOf("late.yml", head + "- hosts: all\n  roles:\n    - web\n"))
     }
 
+    /**
+     * The cut can fall inside a host's value: `web2: null` read as `web2: nu`, which no host holds. The overrider drops
+     * the line the cut falls in, so the hosts before it still make the file an inventory.
+     */
+    fun `test a host line cut at the end of the head doesn't hide the inventory`() {
+        val body = "webservers:\n  hosts:\n    web1:\n    web2: null\n"
+        val cutInside = body.indexOf("null") + 2
+        val text = "# " + "x".repeat(4096 - cutInside - 3) + "\n" + body
+        val rawHead = String(text.toByteArray(Charsets.UTF_8), 0, 4096, Charsets.UTF_8)
+        assertTrue("the cut falls inside null", rawHead.endsWith("\n    web2: nu"))
+        assertFalse("read as cut, the hosts aren't an inventory", AnsibleFileDetector.looksLikeAnsible("inventories/prod.yml", rawHead))
+        assertSame(AnsibleYamlFileType, typeOf("inventories/prod.yml", text))
+    }
+
     /** The 4096-byte cut can fall inside a multi-byte character; that must not break the read. */
     fun `test a cut in the middle of a utf-8 character`() {
         val head = "- hosts: all\n  roles:\n    - web\n# "
