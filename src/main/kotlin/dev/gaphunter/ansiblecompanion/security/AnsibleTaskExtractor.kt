@@ -43,6 +43,12 @@ data class AnsibleTask(
     val ignoresErrors: Boolean = false,
     /** Arguments whose value is a mapping or a sequence (`content: {a: b}`), which [parameters] deliberately leaves out. */
     val nonScalarParameters: Set<String> = emptySet(),
+    /**
+     * The variable that holds the loop item when the task itself loops (`loop:` or a `with_*` lookup): `item`, or the
+     * name `loop_control.loop_var` gives it. Null when the task doesn't loop, and when `loop_var` isn't a plain name
+     * (a template), which is not guessed.
+     */
+    val loopVariable: String? = null,
 )
 
 object AnsibleTaskExtractor {
@@ -81,7 +87,18 @@ object AnsibleTaskExtractor {
             unquotedParameters = arguments.filterValues { it.unquoted }.keys,
             ignoresErrors = ignoresErrors,
             nonScalarParameters = nonScalarArgumentNames(taskArgs) + nonScalarArgumentNames(moduleValue as? YAMLMapping),
+            loopVariable = loopVariable(keyValues),
         )
+    }
+
+    private val PLAIN_NAME = Regex("[A-Za-z_][A-Za-z0-9_]*")
+
+    private fun loopVariable(keyValues: Collection<YAMLKeyValue>): String? {
+        if (keyValues.none { it.keyText == "loop" || it.keyText.startsWith("with_") }) return null
+        val loopControl = keyValues.firstOrNull { it.keyText == "loop_control" }?.value as? YAMLMapping
+        val renamed = loopControl?.getKeyValueByKey("loop_var") ?: return "item"
+        val name = (renamed.value as? YAMLScalar)?.textValue?.trim() ?: return null
+        return name.takeIf { PLAIN_NAME.matches(it) }
     }
 
     /**

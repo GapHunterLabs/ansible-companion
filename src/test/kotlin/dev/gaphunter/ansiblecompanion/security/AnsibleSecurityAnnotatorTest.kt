@@ -34,8 +34,8 @@ class AnsibleSecurityAnnotatorTest : BasePlatformTestCase() {
         } ?: error("no task named '$taskName' in the demo fixture")
     }
 
-    private fun findingsFor(taskName: String, isBareRoleTasksFile: Boolean = true): List<SecurityFinding>? =
-        AnsibleSecurityAnnotator().computeFindings(findTaskNamed(loadDemoFixture(), taskName), isBareRoleTasksFile)?.second
+    private fun findingsFor(taskName: String): List<SecurityFinding>? =
+        AnsibleSecurityAnnotator().computeFindings(findTaskNamed(loadDemoFixture(), taskName))?.second
 
     private fun assertSingleFinding(taskName: String, expectedKind: String) {
         val findings = findingsFor(taskName)
@@ -76,12 +76,6 @@ class AnsibleSecurityAnnotatorTest : BasePlatformTestCase() {
         assertNoFinding("Jinja filter is not a shell pipe (NOT flagged)")
     }
 
-    fun testNotBareRoleTasksFileAndNoWrappingKeyMeansNotTaskPositioned() {
-        // Same fixture, but as if it were a stray top-level sequence in a
-        // non-tasks/non-handlers file -- must not be treated as tasks.
-        assertNull(findingsFor("set app user password (missing no_log)", isBareRoleTasksFile = false))
-    }
-
     fun testReportsEveryFindingWhenOneTaskHasSeveralProblems() {
         val file = myFixture.configureByText(
             "main.yml",
@@ -93,7 +87,7 @@ class AnsibleSecurityAnnotatorTest : BasePlatformTestCase() {
                 validate_certs: false
             """.trimIndent(),
         )
-        val findings = AnsibleSecurityAnnotator().computeFindings(findTaskNamed(file, "two problems"), isBareRoleTasksFile = true)
+        val findings = AnsibleSecurityAnnotator().computeFindings(findTaskNamed(file, "two problems"))
         assertNotNull(findings)
         assertEquals(
             setOf("VALIDATE_CERTS_DISABLED", "RISKY_FILE_PERMISSIONS"),

@@ -101,6 +101,11 @@ turned off or given another severity.
   - A task sets a password-shaped argument (`user.password`,
     `mysql_user.password`, `uri.password`, etc.) without `no_log`:
     the value can end up in console/CI logs (CVE-2021-20191).
+  - A `login_password` taken from the loop item
+    (`login_password: "{{ item.password }}"` on a task with `loop:` or
+    `with_*`) without `no_log`: the database modules hide their own
+    `login_password`, but Ansible prints every loop item, in full with
+    `-v`.
   - `include_vars` loads a file whose name looks vault/secret-shaped
     (contains `vault` or `secret`) without `no_log`, including the
     free-form style `include_vars: secrets/prod.vault.yml`
@@ -127,6 +132,8 @@ turned off or given another severity.
     pipes; `command` tasks and tasks with `ignore_errors` aren't
     checked.
 
+  The checks read the tasks of a role, the tasks of a play, and any task
+  file a playbook includes, wherever that file sits.
   `no_log` set on an enclosing `block:`/`rescue:`/`always:` protects
   the tasks inside it, same as real Ansible. Arguments given through a
   task's `args:` or in the old `key=value` style (`git: repo=x
@@ -135,8 +142,10 @@ turned off or given another severity.
   limitations, by design: the vault/secret check is a filename
   heuristic (a differently-named vault file won't be flagged),
   inheritance is only resolved within the same file (a play-level or
-  role-level `no_log` won't be picked up), and the file permissions
-  check skips tasks written in the `key=value` style.
+  role-level `no_log` won't be picked up), the file permissions
+  check skips tasks written in the `key=value` style, and a
+  `login_password` that does more than read the loop item
+  (`item.a if x else item.b`) isn't followed.
 
   Where each check comes from (this isn't a reimplementation of
   `ansible-lint`):

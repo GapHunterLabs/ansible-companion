@@ -17,7 +17,7 @@ class SecurityDetectorsRealYamlTest : BasePlatformTestCase() {
         val task = PsiTreeUtil.findChildrenOfType(file, YAMLSequenceItem::class.java).first { item ->
             item.keysValues.any { it.keyText == "name" && (it.value as? YAMLScalar)?.textValue == "t" }
         }
-        return AnsibleSecurityAnnotator().computeFindings(task, true)?.second.orEmpty().map { it.kind }
+        return AnsibleSecurityAnnotator().computeFindings(task)?.second.orEmpty().map { it.kind }
     }
 
     // ---------- no_log and passwords ----------
@@ -145,7 +145,7 @@ class SecurityDetectorsRealYamlTest : BasePlatformTestCase() {
     fun `test messages never repeat a value from the task`() {
         val file = myFixture.configureByText("main.yml", "- name: t\n  ansible.builtin.user:\n    name: deploy\n    password: Sup3rS3cret!\n")
         val task = PsiTreeUtil.findChildrenOfType(file, YAMLSequenceItem::class.java).first()
-        val messages = AnsibleSecurityAnnotator().computeFindings(task, true)?.second.orEmpty().map { it.message }
+        val messages = AnsibleSecurityAnnotator().computeFindings(task)?.second.orEmpty().map { it.message }
         assertTrue(messages.isNotEmpty())
         assertTrue(messages.joinToString(), messages.none { it.contains("Sup3rS3cret") })
     }

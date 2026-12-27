@@ -86,8 +86,9 @@ class NoLogPasswordDetectorTest {
     }
 
     /**
-     * Documented limit: a database module's `login_password` (the admin account it connects with) isn't flagged on its
-     * own. A task that creates a user with a password is flagged for that password.
+     * A database module's `login_password` (the admin account it connects with) isn't flagged on its own: the module
+     * hides it. A task that creates a user with a password is flagged for that password. A `login_password` that comes
+     * from the loop item is flagged; see [LoginPasswordLoopTest].
      */
     @Test
     fun aDatabaseLoginPasswordAloneIsNotFlagged() {
