@@ -49,6 +49,25 @@
   of `htpasswd` wasn't on the list.
 - **The privacy notice says what the rating prompt counts:** successful
   Ansible Vault encryptions and decryptions, not findings.
+- **A task file outside a `tasks` or `handlers` folder is checked.** A
+  top-level list counted as tasks only when a folder with one of those
+  names sat somewhere in its path, so a task file a playbook includes
+  from next to it (`include_tasks: common.yml`) wasn't checked. The
+  item's own keys now decide it, the way Ansible does: an item with
+  `hosts` or `import_playbook` is a play, any other item is a task.
+- **A `login_password` taken from the loop item is flagged without
+  `no_log`.** The database modules hide their own `login_password`, but
+  Ansible prints every loop item, in full with `-v` even when
+  `loop_control.label` is set. `ansible.mysql.mysql_user`, where the
+  MySQL modules moved, is checked for its `password` like
+  `community.mysql.mysql_user`.
+- **Ansible detection reads any indentation.** An inventory indented with
+  four spaces wasn't detected by its content, and the text of a `|` or
+  `>` block was read as keys, so a block whose text looked like a play or
+  an inventory could claim a file.
+- **An unquoted `key=value` argument keeps a Jinja expression with spaces
+  together** (`login_password={{ item.pw }}`), the way Ansible splits it.
+  It was cut at the first space.
 
 ## [2026.6.1]
 

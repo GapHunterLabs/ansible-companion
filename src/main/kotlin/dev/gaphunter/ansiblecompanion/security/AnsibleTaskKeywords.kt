@@ -31,6 +31,12 @@ object AnsibleTaskKeywords {
     /** Grouping constructs: not a module invocation, but a nested list of tasks. */
     val GROUPING_CONSTRUCTS: Set<String> = setOf("block", "rescue", "always")
 
+    /**
+     * Keys only an entry of a playbook has: a play names its `hosts`, and an entry that isn't a play imports another
+     * playbook. A task has neither, so an item with one of them is a play, not a task.
+     */
+    val PLAY_KEYS: Set<String> = setOf("hosts", "import_playbook", "ansible.builtin.import_playbook", "ansible.legacy.import_playbook")
+
     fun isReservedKeyword(key: String): Boolean =
         key in RESERVED || key.startsWith("with_")
 

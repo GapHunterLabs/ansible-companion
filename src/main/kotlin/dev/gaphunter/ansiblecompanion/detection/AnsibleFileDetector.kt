@@ -24,7 +24,9 @@ package dev.gaphunter.ansiblecompanion.detection
  * Helm's `ingress.hosts` list, a Taskfile's `tasks:` mapping, GitLab CI's
  * `when:` and a commented-out `# hosts:` are all left alone. Comments, blank
  * lines, document markers and a byte order mark don't use up the lines that
- * are read.
+ * are read. Keys are read at the indentation each block uses (two spaces,
+ * four or any other), and the text of a block scalar (`|`, `>`) is never
+ * read as keys.
  */
 object AnsibleFileDetector {
 
@@ -57,6 +59,9 @@ object AnsibleFileDetector {
     private val FQCN = Regex("""[a-z0-9_]+\.[a-z0-9_]+\.[a-z0-9_]+""")
 
     private val KEY = Regex("""^([A-Za-z_][\w.\-]*)\s*:(\s|$)""")
+
+    /** The header of a block scalar (`|`, `>-`, `|2`), whose text lines are never keys. */
+    private val BLOCK_SCALAR = Regex("""^[|>][-+0-9]*\s*(#.*)?$""")
 
     /** A key of a block mapping as an inventory writes hosts: `web1:`, `10.0.0.5:`, `www[01:50].example.com:`. */
     private val HOST_ENTRY = Regex("""^[^\s\-\[{#][^#]*?:(\s|$)""")
@@ -120,6 +125,10 @@ object AnsibleFileDetector {
         var hostsAwaitValue = false
         var rootHasApiVersion = false
         var rootHasKind = false
+        // The indentation of the keys right under the current top-level line: YAML lets each block choose its own.
+        var childIndent: Int? = null
+        // The current top-level line opened a block scalar, whose text holds no keys.
+        var inBlockScalar = false
 
         fun itemIsAnsible(keys: List<String>): Boolean =
             keys.any { it in PLAY_KEYS } || keys.any { FQCN.matches(it) } || keys.count { it in TASK_KEYS } >= 2
@@ -133,10 +142,11 @@ object AnsibleFileDetector {
             val indent = line.length - line.trimStart(' ').length
             val isItem = trimmed == "-" || trimmed.startsWith("- ")
             if (rootIsMapping == null) rootIsMapping = !isItem
+            if (indent > 0 && inBlockScalar) continue
             if (hostsAwaitValue) {
                 // `hosts:` of a group holds a mapping of hosts; a list (Helm's ingress, Istio) or a sibling key doesn't.
                 hostsAwaitValue = false
-                if (indent > 2 && !isItem && HOST_ENTRY.containsMatchIn(trimmed)) inventory = true
+                if (indent > (childIndent ?: 0) && !isItem && HOST_ENTRY.containsMatchIn(trimmed)) inventory = true
             }
             if (indent == 0 && isItem) {
                 // A compact list under a key of a mapping (`jobs:` then `- name:`) isn't a list of plays or tasks.
@@ -144,18 +154,27 @@ object AnsibleFileDetector {
                 if (itemIsAnsible(itemKeys)) return true
                 itemKeys = mutableListOf()
                 topLevelKey = null
-                KEY.find(trimmed.removePrefix("-").trimStart())?.let { itemKeys += it.groupValues[1] }
+                val afterDash = trimmed.removePrefix("-")
+                val first = afterDash.trimStart()
+                // An item's keys line up with its first one, right after the dash and its spaces (`- name:`, `-   name:`).
+                childIndent = if (first.isEmpty()) null else 1 + afterDash.length - first.length
+                inBlockScalar = BLOCK_SCALAR.matches(first)
+                KEY.find(first)?.let { itemKeys += it.groupValues[1] }
                 continue
             }
             if (indent == 0) {
                 if (itemIsAnsible(itemKeys)) return true
                 itemKeys = mutableListOf()
-                topLevelKey = KEY.find(trimmed)?.groupValues?.get(1)
+                val match = KEY.find(trimmed)
+                topLevelKey = match?.groupValues?.get(1)
+                childIndent = null
+                inBlockScalar = match != null && BLOCK_SCALAR.matches(trimmed.substring(match.range.last + 1).trim())
                 if (topLevelKey == "apiVersion") rootHasApiVersion = true
                 if (topLevelKey == "kind") rootHasKind = true
                 continue
             }
-            if (indent == 2) {
+            if (childIndent == null) childIndent = indent
+            if (indent == childIndent) {
                 val match = KEY.find(trimmed) ?: continue
                 val key = match.groupValues[1]
                 if (topLevelKey != null) {
