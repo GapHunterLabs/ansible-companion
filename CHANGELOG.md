@@ -65,6 +65,15 @@
   four spaces wasn't detected by its content, and the text of a `|` or
   `>` block was read as keys, so a block whose text looked like a play or
   an inventory could claim a file.
+- **A Docker Compose file with a service, network or volume named `hosts`
+  is no longer opened as an inventory.** A group's `hosts:` counted as an
+  inventory when the first line under it looked like a host, as
+  `image: nginx` does. Every entry under it now has to be something a host
+  can hold (nothing, `null`, a mapping, an anchor or an alias), since
+  Ansible stops on a host whose value is text or a list. A file named like
+  a Compose file (`compose.yaml`, `docker-compose.yml` and their variants)
+  is never read as an inventory; a playbook or a role's task file with
+  such a name is still read as Ansible.
 - **An unquoted `key=value` argument keeps a Jinja expression with spaces
   together** (`login_password={{ item.pw }}`), the way Ansible splits it.
   It was cut at the first space.

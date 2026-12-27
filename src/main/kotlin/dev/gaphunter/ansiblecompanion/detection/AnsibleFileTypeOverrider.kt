@@ -13,7 +13,8 @@ private const val HEAD_BYTES = 4096
  *
  * Avoids reading the file when the path alone is already enough (a role's
  * tasks/handlers/etc. folder, or a playbooks folder). It reads the first
- * bytes only for the ambiguous case. The extension is compared in lower
+ * bytes only for the ambiguous case, and when the read fills them it drops
+ * the line the cut falls in, which can't be read whole. The extension is compared in lower
  * case, as AnsibleFileDetector does, so SITE.YML is read like site.yml.
  */
 class AnsibleFileTypeOverrider : FileTypeOverrider {
@@ -31,9 +32,11 @@ class AnsibleFileTypeOverrider : FileTypeOverrider {
             // a real test failure. getInputStream() reads raw bytes without
             // touching file-type resolution at all.
             file.inputStream.use { stream ->
-                val buffer = ByteArray(HEAD_BYTES)
-                val read = stream.read(buffer)
-                if (read <= 0) "" else String(buffer, 0, read, Charsets.UTF_8)
+                val bytes = stream.readNBytes(HEAD_BYTES)
+                val text = String(bytes, Charsets.UTF_8)
+                // A full read may stop inside a line, and a line cut short (`web2: nu` for `web2: null`) must not
+                // decide. A head with no line break at all is read as it is.
+                if (bytes.size == HEAD_BYTES) text.substringBeforeLast('\n', text) else text
             }
         } catch (e: Exception) {
             return null
