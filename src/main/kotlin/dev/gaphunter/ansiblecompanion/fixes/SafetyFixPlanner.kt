@@ -1,0 +1,147 @@
+package dev.gaphunter.ansiblecompanion.fixes
+
+import dev.gaphunter.ansiblecompanion.security.AnsibleBoolean
+import dev.gaphunter.ansiblecompanion.security.AnsibleTaskExtractor
+import dev.gaphunter.ansiblecompanion.security.AnsibleTaskKeywords
+import dev.gaphunter.ansiblecompanion.security.KeyValueArguments
+import org.jetbrains.yaml.psi.YAMLKeyValue
+import org.jetbrains.yaml.psi.YAMLMapping
+import org.jetbrains.yaml.psi.YAMLQuotedText
+import org.jetbrains.yaml.psi.YAMLScalar
+import org.jetbrains.yaml.psi.YAMLSequenceItem
+
+/** A fix for one safety finding: its menu text and the edits it makes. */
+data class SafetyFix(val text: String, val edits: List<TextEdit>)
+
+/**
+ * The quick fix for a safety finding of one task, read from its PSI:
+ * - a password or a vault include without `no_log`: `no_log: true`, added as the task's last key, or set on a literal
+ *   false one;
+ * - `validate_certs` false: `true`;
+ * - a decimal `mode` that looks octal: the octal string it looks like, quoted (`755` becomes `"0755"`);
+ * - `state: latest` on a package manager: `present`.
+ *
+ * Null when the finding has no fix, and wherever the fix would have to guess: a templated or empty `no_log`, a task
+ * written as a flow mapping (there's no line to add), a mode with an 8 or a 9, or a key=value module line that is
+ * quoted or spans lines. The warning stays and nothing is changed. The checks without a fix need a decision only the
+ * author can make: the mode of a new file, the commit to pin, the shell to run a pipeline in, the text to write.
+ *
+ * An argument is fixed where Ansible reads it, the way [AnsibleTaskExtractor] merges them: one written on the module
+ * wins over a key=value one, which wins over `args:`; within one mapping the last duplicate wins. When that place
+ * can't be edited, no other one is: changing a value Ansible doesn't read would leave the finding in place.
+ */
+object SafetyFixPlanner {
+    fun plan(item: YAMLSequenceItem, kind: String): SafetyFix? = when (kind) {
+        "NO_LOG_PASSWORD", "NO_LOG_VAULT_INCLUDE" -> noLog(item)
+        "VALIDATE_CERTS_DISABLED" -> replaceArgument(item, "validate_certs", "Set validate_certs: true") { written ->
+            if (AnsibleBoolean.parse(written.value) == false) "true" else null
+        }
+        "RISKY_OCTAL" -> octalMode(item)
+        "PACKAGE_LATEST" -> replaceArgument(item, "state", "Use state: present") { written ->
+            if (written.value.trim().lowercase() == "latest") "present" else null
+        }
+        else -> null
+    }
+
+    private fun noLog(item: YAMLSequenceItem): SafetyFix? {
+        val task = item.value as? YAMLMapping ?: return null
+        if (task.text.startsWith("{")) return null
+        // The extractor reads the first no_log key, so that is the one to set.
+        val existing = item.keysValues.firstOrNull { it.keyText == "no_log" }
+        if (existing != null) {
+            val scalar = existing.value as? YAMLScalar ?: return null
+            if (AnsibleBoolean.parse(scalar.textValue) != false) return null
+            return SafetyFix("Set no_log: true", listOf(TextEdit(scalar.textRange.startOffset, scalar.textRange.endOffset, "true")))
+        }
+        val text = item.containingFile?.viewProvider?.contents ?: return null
+        val keys = task.keyValues
+        val first = keys.minByOrNull { it.textRange.startOffset } ?: return null
+        val last = keys.maxByOrNull { it.textRange.endOffset } ?: return null
+        val column = keyColumn(text, first.textRange.startOffset) ?: return null
+        val at = lineEndAfter(text, last) ?: return null
+        return SafetyFix("Add no_log: true", listOf(TextEdit(at, at, "\n" + " ".repeat(column) + "no_log: true")))
+    }
+
+    private fun octalMode(item: YAMLSequenceItem): SafetyFix? {
+        val written = argumentWhereAnsibleReadsIt(item, "mode") ?: return null
+        val scalar = written.scalar ?: return null
+        if (scalar is YAMLQuotedText) return null
+        val digits = written.value.trim()
+        if (digits.isEmpty() || digits.first() == '0' || !digits.all { it in '0'..'7' }) return null
+        val octal = "\"0$digits\""
+        return SafetyFix("Quote the mode as $octal", listOf(TextEdit(written.start, written.end, octal)))
+    }
+
+    private fun replaceArgument(item: YAMLSequenceItem, name: String, fixText: String, replacement: (Written) -> String?): SafetyFix? {
+        val written = argumentWhereAnsibleReadsIt(item, name) ?: return null
+        val newValue = replacement(written) ?: return null
+        return SafetyFix(fixText, listOf(TextEdit(written.start, written.end, newValue)))
+    }
+
+    /** Where an argument's value is written: its absolute range (quotes included), its text, and its scalar if it is one. */
+    private data class Written(val start: Int, val end: Int, val value: String, val scalar: YAMLScalar?)
+
+    /**
+     * The value of argument [name] Ansible reads for this task, if the fix can edit it there. Null when the argument is
+     * absent, and when it is in a key=value module line the fix can't edit: then no lower place is tried either.
+     */
+    private fun argumentWhereAnsibleReadsIt(item: YAMLSequenceItem, name: String): Written? {
+        val keyValues = item.keysValues
+        val module = AnsibleTaskKeywords.moduleKeyAmong(keyValues.map { it.keyText }) ?: return null
+        val moduleValue = keyValues.first { it.keyText == module }.value
+        scalarArgument(moduleValue as? YAMLMapping, name)?.let { return it }
+        if (moduleValue is YAMLScalar && module.substringAfterLast('.') !in AnsibleTaskExtractor.RAW_COMMAND_MODULES) {
+            if (KeyValueArguments.parse(moduleValue.textValue).containsKey(name)) return freeFormArgument(moduleValue, name)
+        }
+        return scalarArgument(keyValues.firstOrNull { it.keyText == "args" }?.value as? YAMLMapping, name)
+    }
+
+    private fun scalarArgument(mapping: YAMLMapping?, name: String): Written? {
+        val keyValue: YAMLKeyValue = mapping?.keyValues?.lastOrNull { it.keyText == name && it.value is YAMLScalar } ?: return null
+        val scalar = keyValue.value as YAMLScalar
+        return Written(scalar.textRange.startOffset, scalar.textRange.endOffset, scalar.textValue, scalar)
+    }
+
+    /**
+     * Only a plain one-line key=value module line is edited: there the written text is the value Ansible reads, so a
+     * token's offsets in one are offsets in the other. A quoted line has escapes and a multi-line one is folded.
+     */
+    private fun freeFormArgument(scalar: YAMLScalar, name: String): Written? {
+        if (scalar is YAMLQuotedText || scalar.isMultiline) return null
+        val written = scalar.text
+        if ('\n' in written || written != scalar.textValue) return null
+        val token = KeyValueArguments.tokens(written).lastOrNull { it.name == name } ?: return null
+        val base = scalar.textRange.startOffset
+        return Written(base + token.valueRange.first, base + token.valueRange.last + 1, token.value, null)
+    }
+
+    /**
+     * The column of a block mapping key that starts at [offset], when only spaces and sequence dashes come before it on
+     * its line (`  - name:`). Anything else there (a tab, an anchor, a tag) and the indentation isn't guessed.
+     */
+    private fun keyColumn(text: CharSequence, offset: Int): Int? {
+        val lineStart = lastNewlineBefore(text, offset) + 1
+        for (i in lineStart until offset) if (text[i] != ' ' && text[i] != '-') return null
+        return offset - lineStart
+    }
+
+    /**
+     * Where to add a line after key [last]: the end of the line its value ends on, after any comment there. Null if
+     * something other than a comment follows the value on that line.
+     */
+    private fun lineEndAfter(text: CharSequence, last: YAMLKeyValue): Int? {
+        var end = last.textRange.endOffset
+        while (end > last.textRange.startOffset && text[end - 1].isWhitespace()) end--
+        var lineEnd = end
+        while (lineEnd < text.length && text[lineEnd] != '\n') lineEnd++
+        val rest = text.subSequence(end, lineEnd).trim()
+        if (rest.isNotEmpty() && rest[0] != '#') return null
+        return lineEnd
+    }
+
+    private fun lastNewlineBefore(text: CharSequence, offset: Int): Int {
+        var i = offset - 1
+        while (i >= 0 && text[i] != '\n') i--
+        return i
+    }
+}

@@ -29,14 +29,22 @@ object AnsibleBoolean {
 object KeyValueArguments {
     private val TOKEN = Regex("""(?:^|\s)([A-Za-z_][A-Za-z0-9_]*)=("(?:[^"\\]|\\.)*"|'[^']*'|(?:\{\{.*?}}|\{%.*?%}|\S)*)""")
 
-    fun parse(freeForm: String): Map<String, String> =
-        TOKEN.findAll(freeForm).associate { match ->
-            val raw = match.groupValues[2]
-            val value = when {
-                raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"') -> raw.substring(1, raw.length - 1).replace("\\\"", "\"")
-                raw.length >= 2 && raw.startsWith('\'') && raw.endsWith('\'') -> raw.substring(1, raw.length - 1)
-                else -> raw
-            }
-            match.groupValues[1] to value
-        }
+    /** One `name=value` token: [value] without its quotes, and [valueRange], where the value is written (quotes included). */
+    data class Token(val name: String, val value: String, val valueRange: IntRange)
+
+    /** Every token of [freeForm], in order. A name written twice gives two tokens. */
+    fun tokens(freeForm: String): List<Token> =
+        TOKEN.findAll(freeForm).map { match ->
+            val written = match.groups[2] ?: error("the value group always takes part in a match")
+            Token(match.groupValues[1], unquoted(written.value), written.range)
+        }.toList()
+
+    /** The arguments of [freeForm]; for a name written twice, the last one, as Ansible reads it. */
+    fun parse(freeForm: String): Map<String, String> = tokens(freeForm).associate { it.name to it.value }
+
+    private fun unquoted(raw: String): String = when {
+        raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"') -> raw.substring(1, raw.length - 1).replace("\\\"", "\"")
+        raw.length >= 2 && raw.startsWith('\'') && raw.endsWith('\'') -> raw.substring(1, raw.length - 1)
+        else -> raw
+    }
 }
