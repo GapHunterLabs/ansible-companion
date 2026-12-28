@@ -1,0 +1,8 @@
+- name: download, the inline argument wins over args
+  ansible.builtin.get_url:
+    url: https://example.com/a.tgz
+    dest: /tmp/a.tgz
+    mode: "0644"
+    validate_certs: true
+  args:
+    validate_certs: false

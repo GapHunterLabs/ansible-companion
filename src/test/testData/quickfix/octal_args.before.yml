@@ -1,0 +1,6 @@
+- name: install the deploy key
+  ansible.builtin.copy:
+    src: id_ed25519
+    dest: /home/deploy/.ssh/id_ed25519
+  args:
+    mode: 600

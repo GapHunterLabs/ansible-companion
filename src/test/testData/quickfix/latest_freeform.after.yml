@@ -1,0 +1,2 @@
+- name: install httpd, old style
+  ansible.builtin.yum: name=httpd state=present

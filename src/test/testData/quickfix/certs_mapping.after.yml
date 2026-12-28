@@ -1,0 +1,6 @@
+- name: download the artifact
+  ansible.builtin.get_url:
+    url: https://internal.example.com/app.tar.gz
+    dest: /tmp/app.tar.gz
+    mode: "0644"
+    validate_certs: true  # self-signed in staging

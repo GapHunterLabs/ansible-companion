@@ -1,0 +1,5 @@
+- ansible.builtin.include_vars: secrets.yml
+  no_log: true
+- name: next task
+  ansible.builtin.debug:
+    msg: done

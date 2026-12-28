@@ -1,0 +1,2 @@
+- name: download, old style
+  ansible.builtin.get_url: url=https://example.com/a.tgz dest=/tmp/a.tgz mode=0644 validate_certs=true
