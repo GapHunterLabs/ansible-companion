@@ -27,8 +27,8 @@ private val TASK_LIST_OWNER_KEYS = setOf("tasks", "handlers", "pre_tasks", "post
  * profile ([PackageLatestDetector], [LatestVersionDetector],
  * [AvoidImplicitCopyContentDetector]).
  *
- * A finding with a fix ([SafetyFixPlanner]) carries it, and once per task "Fix all safety findings in this file". The
- * fixes are Pro: without a license they are marked "(Pro)" and open the license dialog.
+ * A finding with a fix ([SafetyFixPlanner.fixesFor]) carries it, and once per task "Fix all safety findings in this
+ * file" if Fix all fixes it. The fixes are Pro: without a license they are marked "(Pro)" and open the license dialog.
  *
  * Registered `language="yaml"`, same as `JinjaHighlightingAnnotator`.
  * Re-verifies [AnsibleFileDetector] directly against the real
@@ -51,14 +51,14 @@ class AnsibleSecurityAnnotator : Annotator {
         var fixAllOffered = false
         for (finding in findings) {
             var annotation = holder.newAnnotation(HighlightSeverity.WARNING, finding.message).range(anchor.textRange)
-            val fix = SafetyFixPlanner.plan(sequenceItem, finding.kind)
-            if (fix != null) {
+            for (fix in SafetyFixPlanner.fixesFor(sequenceItem, finding.kind)) {
                 annotation = annotation.withFix(SafetyQuickFix(sequenceItem, finding.kind, fix.text))
-                // Once per task: two fixable findings on one task would list it twice.
-                if (!fixAllOffered) {
-                    annotation = annotation.withFix(FixAllSafetyFindingsInFile(file))
-                    fixAllOffered = true
-                }
+            }
+            // Once per task (two fixable findings on one task would list it twice), and only on a finding Fix all
+            // fixes: it never picks a mode.
+            if (!fixAllOffered && SafetyFixPlanner.plan(sequenceItem, finding.kind) != null) {
+                annotation = annotation.withFix(FixAllSafetyFindingsInFile(file))
+                fixAllOffered = true
             }
             annotation.create()
         }

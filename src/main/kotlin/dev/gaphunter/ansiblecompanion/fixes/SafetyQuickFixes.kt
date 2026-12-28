@@ -23,7 +23,7 @@ private const val FAMILY = "Fix an Ansible safety finding"
  * changed and the license dialog opens. Neither intention starts in a write action, so the free path never makes an
  * undo step, and neither has a preview, which would run the fix to draw it.
  */
-internal abstract class ProSafetyIntention(private val menuText: String) : IntentionAction {
+internal abstract class ProSafetyIntention(protected val menuText: String) : IntentionAction {
     override fun getText(): String = ProUpsell.label(menuText)
 
     override fun getFamilyName(): String = FAMILY
@@ -62,7 +62,10 @@ internal abstract class ProSafetyIntention(private val menuText: String) : Inten
     }
 }
 
-/** The fix for one finding of one task. It is planned again when it runs, from the task as it is then. */
+/**
+ * One fix for one finding of one task, named by its menu text (a finding can offer more than one, such as two modes).
+ * It is planned again when it runs, from the task as it is then.
+ */
 internal class SafetyQuickFix(item: YAMLSequenceItem, private val kind: String, menuText: String) : ProSafetyIntention(menuText) {
     private val task = SmartPointerManager.createPointer(item)
 
@@ -72,7 +75,7 @@ internal class SafetyQuickFix(item: YAMLSequenceItem, private val kind: String, 
         val item = task.element ?: return null
         val stillFound = AnsibleSecurityAnnotator().computeFindings(item)?.second.orEmpty().any { it.kind == kind }
         if (!stillFound) return null
-        val fix = SafetyFixPlanner.plan(item, kind) ?: return null
+        val fix = SafetyFixPlanner.fixesFor(item, kind).firstOrNull { it.text == menuText } ?: return null
         return item.containingFile to fix.edits
     }
 }

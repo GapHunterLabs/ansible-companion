@@ -6,16 +6,18 @@
 
 ### Added
 
-- **Quick fixes for four of the safety checks (Pro).** From a warning's
+- **Quick fixes for five of the safety checks (Pro).** From a warning's
   quick-fix menu (Alt+Enter), a fix adds `no_log: true` to a task that
   passes a password or loads a vault file, sets `validate_certs: true`,
   quotes a decimal mode as the octal it looks like (`mode: 755` becomes
-  `mode: "0755"`) or replaces `state: latest` with `state: present`.
-  "Fix all safety findings in this file" applies every one of them at once.
-  Where a fix would have to guess, such as a templated `no_log`, a mode with
-  an 8 or a 9, or a quoted `key=value` line, none is offered and the warning
-  stays. Without a license the fixes are marked "(Pro)" and open the license
-  dialog.
+  `mode: "0755"`) or replaces `state: latest` with `state: present`. A file
+  created without a mode offers two to pick from, `"0644"` (everyone can
+  read) or `"0600"` (owner only), and `"0755"` or `"0700"` for a directory.
+  "Fix all safety findings in this file" applies every fix at once except
+  the mode, which stays your choice. Where a fix would have to guess, such
+  as a templated `no_log`, a mode with an 8 or a 9, or a quoted `key=value`
+  line, none is offered and the warning stays. Without a license the fixes
+  are marked "(Pro)" and open the license dialog.
 
 ### Changed
 

@@ -19,18 +19,33 @@ data class SafetyFix(val text: String, val edits: List<TextEdit>)
  *   false one;
  * - `validate_certs` false: `true`;
  * - a decimal `mode` that looks octal: the octal string it looks like, quoted (`755` becomes `"0755"`);
- * - `state: latest` on a package manager: `present`.
+ * - `state: latest` on a package manager: `present`;
+ * - a file or directory created without a mode: a choice of two modes ([fixesFor]), never applied by Fix all.
  *
- * Null when the finding has no fix, and wherever the fix would have to guess: a templated or empty `no_log`, a task
- * written as a flow mapping (there's no line to add), a mode with an 8 or a 9, or a key=value module line that is
- * quoted or spans lines. The warning stays and nothing is changed. The checks without a fix need a decision only the
- * author can make: the mode of a new file, the commit to pin, the shell to run a pipeline in, the text to write.
+ * None wherever the fix would have to guess: a templated or empty `no_log`, a task written as a flow mapping (there's
+ * no line to add), a mode with an 8 or a 9, or a key=value module line that is quoted or spans lines. The warning
+ * stays and nothing is changed. The checks without a fix need a decision only the author can make: the commit to pin,
+ * the shell to run a pipeline in, the text to write.
  *
  * An argument is fixed where Ansible reads it, the way [AnsibleTaskExtractor] merges them: one written on the module
  * wins over a key=value one, which wins over `args:`; within one mapping the last duplicate wins. When that place
  * can't be edited, no other one is: changing a value Ansible doesn't read would leave the finding in place.
  */
 object SafetyFixPlanner {
+    private const val RISKY_FILE_PERMISSIONS = "RISKY_FILE_PERMISSIONS"
+
+    private val FILE_MODES = listOf("0644" to "everyone can read", "0600" to "owner only")
+    private val DIRECTORY_MODES = listOf("0755" to "everyone can read and enter", "0700" to "owner only")
+
+    /**
+     * What the quick-fix menu offers for a finding. A file or directory created without a mode gets two modes to pick
+     * from, shared or owner only: which one is right depends on what the file holds, so the author picks and Fix all
+     * never does. Every other finding gets its [plan], if it has one.
+     */
+    fun fixesFor(item: YAMLSequenceItem, kind: String): List<SafetyFix> =
+        if (kind == RISKY_FILE_PERMISSIONS) modeChoices(item) else listOfNotNull(plan(item, kind))
+
+    /** The one fix Fix all applies for a finding; null when there is none, or when it is a choice for the author. */
     fun plan(item: YAMLSequenceItem, kind: String): SafetyFix? = when (kind) {
         "NO_LOG_PASSWORD", "NO_LOG_VAULT_INCLUDE" -> noLog(item)
         "VALIDATE_CERTS_DISABLED" -> replaceArgument(item, "validate_certs", "Set validate_certs: true") { written ->
@@ -45,6 +60,7 @@ object SafetyFixPlanner {
 
     private fun noLog(item: YAMLSequenceItem): SafetyFix? {
         val task = item.value as? YAMLMapping ?: return null
+        // A flow mapping task: neither a key to set nor a line to add is guessed at.
         if (task.text.startsWith("{")) return null
         // The extractor reads the first no_log key, so that is the one to set.
         val existing = item.keysValues.firstOrNull { it.keyText == "no_log" }
@@ -53,13 +69,45 @@ object SafetyFixPlanner {
             if (AnsibleBoolean.parse(scalar.textValue) != false) return null
             return SafetyFix("Set no_log: true", listOf(TextEdit(scalar.textRange.startOffset, scalar.textRange.endOffset, "true")))
         }
-        val text = item.containingFile?.viewProvider?.contents ?: return null
-        val keys = task.keyValues
+        val edit = newLastKey(task, "no_log: true") ?: return null
+        return SafetyFix("Add no_log: true", listOf(edit))
+    }
+
+    /**
+     * The mode choices for a file or directory created without one, added as the last argument of the module, or of
+     * `args:` when the module line has no arguments. None when a `mode` key is already written in either place, even
+     * an empty one (the check doesn't read it, and a second key would be a duplicate), when the place is a flow
+     * mapping, and when the module has no arguments at all.
+     */
+    private fun modeChoices(item: YAMLSequenceItem): List<SafetyFix> {
+        val keyValues = item.keysValues
+        val module = AnsibleTaskKeywords.moduleKeyAmong(keyValues.map { it.keyText }) ?: return emptyList()
+        val moduleValue = keyValues.first { it.keyText == module }.value
+        val moduleArguments = moduleValue as? YAMLMapping
+        val args = keyValues.firstOrNull { it.keyText == "args" }?.value as? YAMLMapping
+        if (listOfNotNull(moduleArguments, args).any { mapping -> mapping.keyValues.any { it.keyText == "mode" } }) return emptyList()
+        val target = moduleArguments ?: args?.takeIf { moduleValue == null } ?: return emptyList()
+        val state = AnsibleTaskExtractor.extract(item).parameters["state"]?.trim()?.lowercase()
+        val directory = module.substringAfterLast('.') == "file" && state == "directory"
+        return (if (directory) DIRECTORY_MODES else FILE_MODES).mapNotNull { (mode, who) ->
+            val edit = newLastKey(target, "mode: \"$mode\"") ?: return@mapNotNull null
+            SafetyFix("Set mode: \"$mode\" ($who)", listOf(edit))
+        }
+    }
+
+    /**
+     * [line] added as the last key of block [mapping], at its keys' indentation, on a new line after the one its last
+     * value ends on. Null for a flow mapping, or when the indentation or the end of that line can't be read.
+     */
+    private fun newLastKey(mapping: YAMLMapping, line: String): TextEdit? {
+        if (mapping.text.startsWith("{")) return null
+        val text = mapping.containingFile?.viewProvider?.contents ?: return null
+        val keys = mapping.keyValues
         val first = keys.minByOrNull { it.textRange.startOffset } ?: return null
         val last = keys.maxByOrNull { it.textRange.endOffset } ?: return null
         val column = keyColumn(text, first.textRange.startOffset) ?: return null
         val at = lineEndAfter(text, last) ?: return null
-        return SafetyFix("Add no_log: true", listOf(TextEdit(at, at, "\n" + " ".repeat(column) + "no_log: true")))
+        return TextEdit(at, at, "\n" + " ".repeat(column) + line)
     }
 
     private fun octalMode(item: YAMLSequenceItem): SafetyFix? {
