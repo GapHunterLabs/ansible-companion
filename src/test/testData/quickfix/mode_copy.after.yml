@@ -1,0 +1,5 @@
+- name: install the config
+  ansible.builtin.copy:
+    src: app.conf
+    dest: /etc/app/app.conf
+    mode: "0644"

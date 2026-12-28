@@ -87,6 +87,7 @@ abstract class SafetyFixTestBase : BasePlatformTestCase() {
     companion object {
         const val FIX_ALL = "Fix all safety findings in this file"
 
-        private val FIX_TEXTS = listOf("Add no_log", "Set no_log", "Set validate_certs", "Quote the mode", "Use state: present", FIX_ALL)
+        private val FIX_TEXTS =
+            listOf("Add no_log", "Set no_log", "Set validate_certs", "Quote the mode", "Use state: present", "Set mode", FIX_ALL)
     }
 }

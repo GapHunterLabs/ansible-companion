@@ -1,0 +1,5 @@
+- name: render the vhost
+  ansible.builtin.template:
+    src: vhost.j2
+    dest: /etc/nginx/sites-available/app  # enabled by a handler
+  notify: reload nginx

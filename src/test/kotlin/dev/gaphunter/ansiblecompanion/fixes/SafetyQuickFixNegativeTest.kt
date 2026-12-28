@@ -3,7 +3,7 @@ package dev.gaphunter.ansiblecompanion.fixes
 /**
  * Where a fix would have to guess, none is offered and the warning stays: a templated or empty value, a flow mapping
  * to insert into, a mode that isn't octal, a key=value line that is quoted or spans lines, the value Ansible reads
- * being one the fix can't edit, and the checks that have no fix at all.
+ * being one the fix can't edit, and the checks that have no fix at all. The mode fixes have their own tests.
  */
 class SafetyQuickFixNegativeTest : SafetyFixTestBase() {
 
@@ -55,12 +55,6 @@ class SafetyQuickFixNegativeTest : SafetyFixTestBase() {
         "multi-line free-form",
         "- name: a\n  ansible.builtin.yum: name=httpd\n    state=latest\n",
         "ansible.builtin.yum", "PACKAGE_LATEST",
-    )
-
-    fun `test a file created without a mode has no fix, the mode is the author's call`() = assertNoFix(
-        "no mode",
-        "- name: a\n  ansible.builtin.copy:\n    src: a\n    dest: /a\n",
-        "ansible.builtin.copy", "RISKY_FILE_PERMISSIONS",
     )
 
     fun `test a shell pipeline has no fix`() = assertNoFix(
