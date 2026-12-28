@@ -10,8 +10,11 @@ class EncryptSelectionAction : AnAction() {
 
     override fun actionPerformed(e: AnActionEvent) {
         val editor = e.getData(CommonDataKeys.EDITOR) ?: return
-        if (editor.selectionModel.selectedText.isNullOrEmpty()) {
-            Messages.showWarningDialog("Select the text you want to encrypt first.", "Ansible Vault")
+        // Worked out before the password prompt: a selection that can't be encrypted never costs a password.
+        val plan = try {
+            VaultEditorOps.planEncrypt(e.project, editor)
+        } catch (ex: VaultEditorOps.Refused) {
+            Messages.showWarningDialog(ex.message ?: VaultEditorOps.SELECT_TEXT, "Ansible Vault")
             return
         }
 
@@ -23,7 +26,12 @@ class EncryptSelectionAction : AnAction() {
             return
         }
 
-        VaultEditorOps.encryptSelection(e.project, editor, password)
+        try {
+            VaultEditorOps.encrypt(e.project, editor, plan, password)
+        } catch (ex: VaultEditorOps.Refused) {
+            Messages.showWarningDialog(ex.message ?: VaultEditorOps.FILE_CHANGED, "Ansible Vault")
+            return
+        }
         // No exception means the encryption actually ran and the document
         // was rewritten -- a real, successful use of the plugin's core action.
         ReviewPrompt.recordHit(e.project)

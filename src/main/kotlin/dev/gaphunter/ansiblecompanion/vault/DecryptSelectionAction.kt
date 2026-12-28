@@ -12,12 +12,11 @@ class DecryptSelectionAction : AnAction() {
 
     override fun actionPerformed(e: AnActionEvent) {
         val editor = e.getData(CommonDataKeys.EDITOR) ?: return
-        val selected = editor.selectionModel.selectedText
-        if (selected.isNullOrEmpty() || !AnsibleVaultCipher.looksEncrypted(selected)) {
-            Messages.showWarningDialog(
-                "Select a full block starting with \$ANSIBLE_VAULT;1.1;AES256.",
-                "Ansible Vault"
-            )
+        // Worked out before the password prompt: a selection that isn't a vault never costs a password.
+        val plan = try {
+            VaultEditorOps.planDecrypt(e.project, editor)
+        } catch (ex: VaultEditorOps.Refused) {
+            Messages.showWarningDialog(ex.message ?: VaultEditorOps.SELECT_VAULT, "Ansible Vault")
             return
         }
 
@@ -30,12 +29,14 @@ class DecryptSelectionAction : AnAction() {
         }
 
         try {
-            VaultEditorOps.decryptSelection(e.project, editor, password)
+            VaultEditorOps.decrypt(e.project, editor, plan, password)
             // Real successful decrypt only -- never the catch branch below
             // (wrong password / corrupted vault text).
             ReviewPrompt.recordHit(e.project)
         } catch (ex: AnsibleVaultCipher.VaultFormatException) {
             Messages.showErrorDialog(ex.message ?: "could not decrypt", "Ansible Vault")
+        } catch (ex: VaultEditorOps.Refused) {
+            Messages.showWarningDialog(ex.message ?: VaultEditorOps.FILE_CHANGED, "Ansible Vault")
         } catch (ex: Exception) {
             if (ex is ControlFlowException) throw ex
             couldNotInsert(ex)
