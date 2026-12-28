@@ -4,7 +4,6 @@ import com.intellij.lang.annotation.AnnotationHolder
 import com.intellij.lang.annotation.Annotator
 import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.psi.PsiElement
-import dev.gaphunter.ansiblecompanion.licensing.LicenseCache
 import dev.gaphunter.ansiblecompanion.detection.AnsibleFileDetector
 import dev.gaphunter.ansiblecompanion.detection.AnsiblePsiFiles
 import org.jetbrains.yaml.psi.YAMLDocument
@@ -16,7 +15,7 @@ import org.jetbrains.yaml.psi.YAMLSequenceItem
 private val TASK_LIST_OWNER_KEYS = setOf("tasks", "handlers", "pre_tasks", "post_tasks", "block", "rescue", "always")
 
 /**
- * Ansible Companion Pro: static secret/permission hygiene checks on
+ * Free, with no license: static secret/permission hygiene checks on
  * task-shaped YAML sequence items -- secret exposure
  * ([NoLogPasswordDetector], [NoLogVaultIncludeDetector],
  * [ValidateCertsDetector]) and file/shell hygiene
@@ -41,8 +40,7 @@ class AnsibleSecurityAnnotator : Annotator {
         val virtualFile = file.virtualFile ?: return
         if (!AnsiblePsiFiles.isAnsible(file, virtualFile)) return
 
-        if (!LicenseCache.isLicensedNow()) return
-
+        // Free with no license check: detection is free, the fixes and the project-wide tools are Pro.
         val (anchor, findings) = computeFindings(sequenceItem) ?: return
         for (finding in findings) {
             holder.newAnnotation(HighlightSeverity.WARNING, finding.message)
@@ -52,12 +50,11 @@ class AnsibleSecurityAnnotator : Annotator {
     }
 
     /**
-     * Everything `annotate()` does except the license gate and the
+     * Everything `annotate()` does except the file check and the
      * `AnnotationHolder` calls -- split out so tests can exercise the
      * real task-positioning + extraction + detector pipeline against
-     * real PSI without needing a real `LicensingFacade` (always
-     * unlicensed in `BasePlatformTestCase`) or a real `AnnotationHolder`
-     * (only obtainable from a live highlighting pass).
+     * real PSI without a real `AnnotationHolder` (only obtainable from
+     * a live highlighting pass).
      */
     fun computeFindings(sequenceItem: YAMLSequenceItem): Pair<PsiElement, List<SecurityFinding>>? {
         if (!isTaskPositioned(sequenceItem)) return null

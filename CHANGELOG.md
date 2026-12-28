@@ -4,6 +4,23 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **The nine safety checks are free.** They now warn in the editor without
+  a license. The ansible-core 2.20 migration check, module completion,
+  Jinja highlighting and role navigation stay in Pro.
+- **Without a license, the ansible-core 2.20 migration check now says it
+  exists.** The first time a project uses a deprecated fact variable such
+  as `ansible_hostname`, one notification says so, once per project and
+  plugin version. Without a license the editor still marks nothing.
+
+### Fixed
+
+- **A long YAML file is no longer read again for every item.** Whether a
+  file is Ansible was decided by copying its whole text for each YAML item
+  the checks visited. It is now decided once per change to the file, and
+  again after a rename or a move.
+
 ## [2026.6.2]
 
 ### Fixed

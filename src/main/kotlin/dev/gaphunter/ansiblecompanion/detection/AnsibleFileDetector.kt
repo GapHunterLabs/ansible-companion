@@ -94,7 +94,7 @@ object AnsibleFileDetector {
     /** Lines of YAML read, not counting comments, blank lines and document markers. */
     private const val MAX_MEANINGFUL_LINES = 60
 
-    fun looksLikeAnsible(path: String, content: String): Boolean {
+    fun looksLikeAnsible(path: String, content: CharSequence): Boolean {
         val normalized = normalize(path)
         if (!isYaml(normalized)) return false
         val composeFile = COMPOSE_FILE_NAME.matches(normalized.substringAfterLast('/').lowercase())
@@ -136,7 +136,7 @@ object AnsibleFileDetector {
         }
     }
 
-    private fun contentSignalsAnsible(content: String, composeFile: Boolean): Boolean {
+    private fun contentSignalsAnsible(content: CharSequence, composeFile: Boolean): Boolean {
         var itemKeys = mutableListOf<String>()
         var topLevelKey: String? = null
         var read = 0

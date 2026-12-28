@@ -2,6 +2,7 @@ package dev.gaphunter.ansiblecompanion
 
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import dev.gaphunter.ansiblecompanion.licensing.ProGate
 import dev.gaphunter.ansiblecompanion.migration.AnsibleLegacyFactVariableInspection
 import dev.gaphunter.ansiblecompanion.security.AnsibleSecurityAnnotator
 import org.jetbrains.yaml.psi.YAMLSequenceItem
@@ -9,18 +10,32 @@ import java.io.File
 
 /**
  * Precision run on a REAL corpus of public Ansible content (role files: tasks, handlers, defaults, vars,
- * meta, molecule), through the real pipeline -- the Pro safety checks via `computeFindings` and the free
- * migration check through the highlighting daemon. Skipped unless `-Pansible.corpus=<dir>` is given, so a
- * normal `./gradlew test` never touches it; the corpus lives outside the repo and is never committed.
+ * meta, molecule), through the real pipeline -- the free safety checks via `computeFindings` and the Pro
+ * migration check through the highlighting daemon, with a license so it reports. Skipped unless
+ * `-Pansible.corpus=<dir>` is given, so a normal `./gradlew test` never touches it; the corpus lives outside
+ * the repo and is never committed.
  *
  * Writes a tab-separated report `kind, file, line, message` (`-Pansible.corpus.report=<file>`): every row is a
  * finding to review by hand, and the aim is that none of them is a false positive.
  */
 class AnsibleCorpusPrecisionTest : BasePlatformTestCase() {
 
+    private lateinit var savedLicense: () -> Boolean?
+
     override fun setUp() {
         super.setUp()
         myFixture.enableInspections(AnsibleLegacyFactVariableInspection::class.java)
+        // The test IDE has no license, and the migration check is Pro: without one it would report nothing here.
+        savedLicense = ProGate.licenseCheck
+        ProGate.licenseCheck = { true }
+    }
+
+    override fun tearDown() {
+        try {
+            ProGate.licenseCheck = savedLicense
+        } finally {
+            super.tearDown()
+        }
     }
 
     fun testCorpus() {

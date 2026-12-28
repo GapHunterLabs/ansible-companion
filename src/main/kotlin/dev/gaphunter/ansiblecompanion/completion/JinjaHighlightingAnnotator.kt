@@ -47,6 +47,8 @@ object AnsibleHighlighting {
 class JinjaHighlightingAnnotator : Annotator {
     override fun annotate(element: PsiElement, holder: AnnotationHolder) {
         if (element.firstChild != null) return
+        // Pro: without a license nothing below runs, not even the file check.
+        if (!LicenseCache.isLicensedNow()) return
         val file = element.containingFile ?: return
         val virtualFile = file.virtualFile ?: return
         // Same reasoning as AnsibleModuleCompletionContributor: don't trust
@@ -54,7 +56,6 @@ class JinjaHighlightingAnnotator : Annotator {
         // AnsibleFileTypeOverrider's result for the lifetime of an
         // already-open PSI file. Re-run the same detector directly instead.
         if (!AnsiblePsiFiles.isAnsible(file, virtualFile)) return
-        if (!LicenseCache.isLicensedNow()) return
 
         val elementStart = element.textRange.startOffset
         val scan = JinjaExpressionDetector.scan(element.text)

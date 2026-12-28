@@ -15,7 +15,7 @@ object ProGate {
     @Volatile
     var legacyCheck: () -> Boolean = { LegacyFreeFeatures.keepsMovedFeatures() }
 
-    /** Pro features (completion, Jinja highlighting, security checks, role navigation). */
+    /** Pro features (completion, Jinja highlighting, role navigation). The safety checks are free. */
     fun licensed(): Boolean = safely { licenseCheck() == true }
 
     /** The ansible-core 2.20 migration check: a license, or an installation that had it before it moved to Pro. */
