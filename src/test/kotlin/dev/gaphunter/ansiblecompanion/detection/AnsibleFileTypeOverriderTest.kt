@@ -22,6 +22,40 @@ class AnsibleFileTypeOverriderTest : BasePlatformTestCase() {
         assertNull(typeOf("empty.yml", ""))
     }
 
+    fun `test an upper-case or mixed-case extension is read like a lower-case one`() {
+        val play = "- hosts: all\n  roles:\n    - web\n"
+        assertSame(AnsibleYamlFileType, typeOf("SITE.YML", play))
+        assertSame(AnsibleYamlFileType, typeOf("Deploy.Yaml", play))
+        assertNull("not yaml", typeOf("site.yml.bak", play))
+        assertNull("other yaml", typeOf("POD.YAML", "apiVersion: v1\nkind: Pod\n"))
+    }
+
+    fun `test a file that starts with a utf-8 byte order mark is read past it`() {
+        val bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+        val play = myFixture.tempDirFixture.createFile("bom-site.yml")
+        val pod = myFixture.tempDirFixture.createFile("bom-pod.yaml")
+        com.intellij.openapi.application.WriteAction.runAndWait<Throwable> {
+            play.setBinaryContent(bom + "- hosts: all\n  roles:\n    - web\n".toByteArray())
+            pod.setBinaryContent(bom + "apiVersion: v1\nkind: Pod\n".toByteArray())
+        }
+        assertSame(AnsibleYamlFileType, overrider.getOverriddenFileType(play))
+        assertNull(overrider.getOverriddenFileType(pod))
+    }
+
+    /**
+     * The IDE already drops a byte order mark before the detector sees a file: both the stream the overrider reads and
+     * the text the annotators read come without it. The detector drops one too, in case a caller passes raw text.
+     */
+    fun `test the IDE hands over a file's text without its byte order mark`() {
+        val bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+        val file = myFixture.tempDirFixture.createFile("bom-text.yml")
+        com.intellij.openapi.application.WriteAction.runAndWait<Throwable> {
+            file.setBinaryContent(bom + "- hosts: all\n".toByteArray())
+        }
+        assertEquals("the stream", "- hosts: all\n", String(file.inputStream.use { it.readBytes() }, Charsets.UTF_8))
+        assertEquals("the PSI text", "- hosts: all\n", com.intellij.psi.PsiManager.getInstance(project).findFile(file)!!.text)
+    }
+
     fun `test a binary file named yml doesn't break it`() {
         val file = myFixture.tempDirFixture.createFile("blob.yml")
         com.intellij.openapi.application.WriteAction.runAndWait<Throwable> {

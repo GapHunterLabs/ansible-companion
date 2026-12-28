@@ -27,6 +27,20 @@
   that quoted part of the secret.** The decrypted text now goes into the
   file with LF line breaks, and any other error after decryption is a
   plain message that repeats nothing of the text.
+- **Ansible detection leaves more YAML alone, and finds more Ansible.**
+  - A Helm `values.yaml` and Istio resources are no longer opened as
+    Ansible. A group's `hosts:` now counts as an inventory only when it
+    holds a mapping of hosts, and a file with `apiVersion:` and `kind:` at
+    its root is never claimed by its content.
+  - A `playbooks` folder high up in a path no longer claims every YAML
+    file below it. The path counts for files right inside a `playbooks`
+    folder, or in its `group_vars`, `host_vars`, `vars`, `tasks`,
+    `handlers` and `inventory` folders. Any other file is claimed only
+    by its content.
+  - A role inside a repository that sits under another `roles` folder is
+    recognized by its path.
+  - An upper-case `.YML` or `.YAML` file is now read anywhere, not only in
+    the folders the path recognizes.
 
 ## [2026.6.1]
 
