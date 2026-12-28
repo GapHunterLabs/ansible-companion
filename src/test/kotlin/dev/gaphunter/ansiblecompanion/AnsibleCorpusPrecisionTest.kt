@@ -50,11 +50,10 @@ class AnsibleCorpusPrecisionTest : BasePlatformTestCase() {
                 continue
             }
             scanned++
-            val bare = parts.getOrNull(1) in setOf("tasks", "handlers")
             val document = psi.viewProvider.document
 
             for (item in PsiTreeUtil.findChildrenOfType(psi, YAMLSequenceItem::class.java)) {
-                val findings = try { AnsibleSecurityAnnotator().computeFindings(item, bare)?.second } catch (e: Throwable) { null } ?: continue
+                val findings = try { AnsibleSecurityAnnotator().computeFindings(item)?.second } catch (e: Throwable) { null } ?: continue
                 for (finding in findings) {
                     counts.merge(finding.kind, 1, Int::plus)
                     val line = (document?.getLineNumber(item.textRange.startOffset) ?: -1) + 1

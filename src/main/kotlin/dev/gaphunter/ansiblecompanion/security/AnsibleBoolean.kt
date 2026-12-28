@@ -23,9 +23,11 @@ object AnsibleBoolean {
  * The old `key=value` argument style (`git: repo=x dest=/srv version=HEAD`), read the way Ansible's own parser splits
  * it: whitespace-separated `name=value` tokens, a value in single or double quotes may hold spaces, and a token that
  * isn't `name=value` is skipped. Values come back without their quotes. In Ansible these values are always strings.
+ * Like Ansible's splitter, an unquoted value keeps a closed Jinja expression or statement together with its spaces
+ * (`login_password={{ item.pw }}`); an unclosed one ends at the next space.
  */
 object KeyValueArguments {
-    private val TOKEN = Regex("""(?:^|\s)([A-Za-z_][A-Za-z0-9_]*)=("(?:[^"\\]|\\.)*"|'[^']*'|\S*)""")
+    private val TOKEN = Regex("""(?:^|\s)([A-Za-z_][A-Za-z0-9_]*)=("(?:[^"\\]|\\.)*"|'[^']*'|(?:\{\{.*?}}|\{%.*?%}|\S)*)""")
 
     fun parse(freeForm: String): Map<String, String> =
         TOKEN.findAll(freeForm).associate { match ->

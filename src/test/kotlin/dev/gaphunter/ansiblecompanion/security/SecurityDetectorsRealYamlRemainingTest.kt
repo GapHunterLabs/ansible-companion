@@ -16,7 +16,7 @@ class SecurityDetectorsRealYamlRemainingTest : BasePlatformTestCase() {
         val task = PsiTreeUtil.findChildrenOfType(file, YAMLSequenceItem::class.java).first { item ->
             item.keysValues.any { it.keyText == "name" && (it.value as? YAMLScalar)?.textValue == "t" }
         }
-        return AnsibleSecurityAnnotator().computeFindings(task, true)?.second.orEmpty()
+        return AnsibleSecurityAnnotator().computeFindings(task)?.second.orEmpty()
     }
 
     private fun kinds(yaml: String) = findings(yaml).map { it.kind }

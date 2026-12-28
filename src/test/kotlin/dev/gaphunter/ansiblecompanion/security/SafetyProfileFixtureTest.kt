@@ -25,7 +25,7 @@ class SafetyProfileFixtureTest : BasePlatformTestCase() {
         val item = PsiTreeUtil.findChildrenOfType(file, YAMLSequenceItem::class.java).firstOrNull { candidate ->
             candidate.keysValues.any { it.keyText == "name" && (it.value as? YAMLScalar)?.textValue == taskName }
         } ?: error("no task named '$taskName' in the fixture")
-        return AnsibleSecurityAnnotator().computeFindings(item, isBareRoleTasksFile = true)?.second
+        return AnsibleSecurityAnnotator().computeFindings(item)?.second
     }
 
     private fun assertSingle(taskName: String, kind: String) {
