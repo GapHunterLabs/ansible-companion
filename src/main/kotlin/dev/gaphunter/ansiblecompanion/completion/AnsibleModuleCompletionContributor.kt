@@ -8,7 +8,7 @@ import com.intellij.codeInsight.completion.CompletionType
 import com.intellij.codeInsight.lookup.LookupElementBuilder
 import com.intellij.patterns.PlatformPatterns
 import com.intellij.util.ProcessingContext
-import dev.gaphunter.ansiblecompanion.detection.AnsibleFileDetector
+import dev.gaphunter.ansiblecompanion.detection.AnsiblePsiFiles
 import dev.gaphunter.ansiblecompanion.licensing.ProGate
 
 /**
@@ -56,11 +56,7 @@ class AnsibleModuleCompletionContributor : CompletionContributor() {
                     // override applies at the VirtualFile level, but PSI
                     // completion sees a stale FileType), so the file-type
                     // identity check is not a reliable gate here.
-                    if (!AnsibleFileDetector.pathAloneSignalsAnsible(virtualFile.path) &&
-                        !AnsibleFileDetector.looksLikeAnsible(virtualFile.path, parameters.originalFile.text)
-                    ) {
-                        return
-                    }
+                    if (!AnsiblePsiFiles.isAnsible(parameters.originalFile, virtualFile)) return
                     if (!YamlKeyPositionDetector.isCompletingTopLevelTaskKey(parameters.position)) return
 
                     // A CompletionResultSet's default matching requires the

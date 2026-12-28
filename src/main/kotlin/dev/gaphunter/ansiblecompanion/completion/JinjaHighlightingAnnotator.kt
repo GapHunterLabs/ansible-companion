@@ -8,6 +8,7 @@ import com.intellij.openapi.editor.colors.TextAttributesKey
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiElement
 import dev.gaphunter.ansiblecompanion.detection.AnsibleFileDetector
+import dev.gaphunter.ansiblecompanion.detection.AnsiblePsiFiles
 import dev.gaphunter.ansiblecompanion.licensing.LicenseCache
 
 /**
@@ -52,11 +53,7 @@ class JinjaHighlightingAnnotator : Annotator {
         // file.fileType == AnsibleYamlFileType, it can lag behind
         // AnsibleFileTypeOverrider's result for the lifetime of an
         // already-open PSI file. Re-run the same detector directly instead.
-        if (!AnsibleFileDetector.pathAloneSignalsAnsible(virtualFile.path) &&
-            !AnsibleFileDetector.looksLikeAnsible(virtualFile.path, file.text)
-        ) {
-            return
-        }
+        if (!AnsiblePsiFiles.isAnsible(file, virtualFile)) return
         if (!LicenseCache.isLicensedNow()) return
 
         val elementStart = element.textRange.startOffset

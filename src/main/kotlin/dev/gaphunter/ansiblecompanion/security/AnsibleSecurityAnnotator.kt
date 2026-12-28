@@ -6,6 +6,7 @@ import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.psi.PsiElement
 import dev.gaphunter.ansiblecompanion.licensing.LicenseCache
 import dev.gaphunter.ansiblecompanion.detection.AnsibleFileDetector
+import dev.gaphunter.ansiblecompanion.detection.AnsiblePsiFiles
 import org.jetbrains.yaml.psi.YAMLDocument
 import org.jetbrains.yaml.psi.YAMLKeyValue
 import org.jetbrains.yaml.psi.YAMLMapping
@@ -38,11 +39,7 @@ class AnsibleSecurityAnnotator : Annotator {
 
         val file = element.containingFile ?: return
         val virtualFile = file.virtualFile ?: return
-        if (!AnsibleFileDetector.pathAloneSignalsAnsible(virtualFile.path) &&
-            !AnsibleFileDetector.looksLikeAnsible(virtualFile.path, file.text)
-        ) {
-            return
-        }
+        if (!AnsiblePsiFiles.isAnsible(file, virtualFile)) return
 
         if (!LicenseCache.isLicensedNow()) return
 

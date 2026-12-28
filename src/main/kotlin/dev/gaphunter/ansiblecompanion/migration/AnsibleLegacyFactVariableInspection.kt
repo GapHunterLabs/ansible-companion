@@ -10,7 +10,7 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiElementVisitor
-import dev.gaphunter.ansiblecompanion.detection.AnsibleFileDetector
+import dev.gaphunter.ansiblecompanion.detection.AnsiblePsiFiles
 import dev.gaphunter.ansiblecompanion.licensing.ProGate
 import org.jetbrains.yaml.psi.YAMLKeyValue
 import org.jetbrains.yaml.psi.YAMLQuotedText
@@ -79,11 +79,7 @@ class AnsibleLegacyFactVariableInspection : LocalInspectionTool() {
             if (!raw.contains("ansible_")) return emptyList()
             val file = scalar.containingFile ?: return emptyList()
             val virtualFile = file.virtualFile ?: file.originalFile.virtualFile ?: return emptyList()
-            if (!AnsibleFileDetector.pathAloneSignalsAnsible(virtualFile.path) &&
-                !AnsibleFileDetector.looksLikeAnsible(virtualFile.path, file.text)
-            ) {
-                return emptyList()
-            }
+            if (!AnsiblePsiFiles.isAnsible(file, virtualFile)) return emptyList()
             val quoted = scalar is YAMLQuotedText && raw.length >= 2
             val inner = if (quoted) raw.substring(1, raw.length - 1) else raw
             val shift = if (quoted) 1 else 0
