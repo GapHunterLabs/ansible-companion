@@ -7,6 +7,10 @@ package dev.gaphunter.ansiblecompanion.security
  * these (and doesn't match the `with_*` lookup-plugin pattern) is the
  * module being invoked -- this is the same rule Ansible's own parser
  * uses.
+ *
+ * `listen` is the one keyword a handler adds to a task (Ansible's
+ * `Handler` class). It's on the list so a handler's module is found
+ * too.
  */
 object AnsibleTaskKeywords {
     val RESERVED: Set<String> = setOf(
@@ -16,7 +20,7 @@ object AnsibleTaskKeywords {
         "debugger", "delay", "delegate_facts", "delegate_to", "diff",
         "environment", "failed_when",
         "ignore_errors", "ignore_unreachable",
-        "local_action", "loop", "loop_control",
+        "listen", "local_action", "loop", "loop_control",
         "module_defaults", "name", "no_log", "notify",
         "poll", "port",
         "register", "remote_user", "retries", "run_once",

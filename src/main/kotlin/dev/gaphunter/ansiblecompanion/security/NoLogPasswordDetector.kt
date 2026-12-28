@@ -10,21 +10,28 @@ package dev.gaphunter.ansiblecompanion.security
  * negative, an over-eager list would be a noisy false positive, and
  * for a security-hygiene check the latter is worse (it erodes trust in
  * every other warning this plugin shows).
+ *
+ * In `uri` and `get_url` the option is `url_password` and `password` is
+ * its alias, so both are listed. A database module's `login_password`
+ * (the admin account it connects with) isn't: a task that creates a
+ * user with a password is flagged for that password.
  */
 object NoLogPasswordDetector {
+    private val URL_PASSWORD = setOf("url_password", "password")
+
     private val PASSWORD_SHAPED_PARAMS: Map<String, Set<String>> = mapOf(
         "ansible.builtin.user" to setOf("password"),
         "user" to setOf("password"),
-        "ansible.builtin.htpasswd" to setOf("password"),
+        "community.general.htpasswd" to setOf("password"),
         "htpasswd" to setOf("password"),
         "community.mysql.mysql_user" to setOf("password"),
         "mysql_user" to setOf("password"),
         "community.postgresql.postgresql_user" to setOf("password"),
         "postgresql_user" to setOf("password"),
-        "ansible.builtin.uri" to setOf("password"),
-        "uri" to setOf("password"),
-        "ansible.builtin.get_url" to setOf("password"),
-        "get_url" to setOf("password"),
+        "ansible.builtin.uri" to URL_PASSWORD,
+        "uri" to URL_PASSWORD,
+        "ansible.builtin.get_url" to URL_PASSWORD,
+        "get_url" to URL_PASSWORD,
     )
 
     fun check(task: AnsibleTask, noLogInherited: Boolean): SecurityFinding? {

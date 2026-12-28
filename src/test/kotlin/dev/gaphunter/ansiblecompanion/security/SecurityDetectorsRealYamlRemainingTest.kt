@@ -145,6 +145,15 @@ class SecurityDetectorsRealYamlRemainingTest : BasePlatformTestCase() {
         assertEquals(listOf("NO_LOG_VAULT_INCLUDE"), kinds("- name: t\n  ansible.builtin.include_vars: file=group_vars/prod/vault.yml"))
     }
 
+    fun `test a handler with listen is checked like any task`() {
+        val handler = "- name: t\n  listen: restart web\n  ansible.builtin.user:\n    name: deploy\n    password: x"
+        assertEquals(listOf("NO_LOG_PASSWORD"), kinds(handler))
+        val inPlay = "- hosts: all\n  handlers:\n    - name: t\n      listen: refresh token\n      ansible.builtin.uri:\n" +
+            "        url: https://example.com/token\n        url_username: deploy\n        url_password: x"
+        assertEquals(listOf("NO_LOG_PASSWORD"), kinds(inPlay))
+        assertEquals("with no_log", emptyList<String>(), kinds(handler + "\n  no_log: true"))
+    }
+
     fun `test no_log off or a template still flags a password`() {
         for (value in listOf("off", "no", "0", "\"{{ hide }}\"")) {
             assertEquals(value, listOf("NO_LOG_PASSWORD"), kinds("- name: t\n  ansible.builtin.user:\n    name: deploy\n    password: x\n  no_log: $value"))

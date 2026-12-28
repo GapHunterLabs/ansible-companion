@@ -46,6 +46,14 @@ class AnsibleTaskKeywordsTest {
         assertNull(AnsibleTaskKeywords.moduleKeyAmong(keys))
     }
 
+    /** A handler's `listen:` is a keyword, so the handler's module is still found. */
+    @Test
+    fun aHandlersListenIsAKeywordNotAModule() {
+        assertTrue(AnsibleTaskKeywords.isReservedKeyword("listen"))
+        assertEquals("ansible.builtin.service", AnsibleTaskKeywords.moduleKeyAmong(listOf("name", "listen", "ansible.builtin.service")))
+        assertNull("still ambiguous with two modules", AnsibleTaskKeywords.moduleKeyAmong(listOf("listen", "copy", "template")))
+    }
+
     @Test
     fun treatsGroupingConstructsAsNonModule() {
         val keys = listOf("name", "block", "no_log")

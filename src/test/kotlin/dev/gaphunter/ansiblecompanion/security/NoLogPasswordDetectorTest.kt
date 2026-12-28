@@ -65,6 +65,38 @@ class NoLogPasswordDetectorTest {
         assertNull(finding)
     }
 
+    /** In `uri` and `get_url` the option is `url_password`; `password` is only its alias. */
+    @Test
+    fun flagsUrlPasswordAndItsAliasInUriAndGetUrl() {
+        for (module in listOf("ansible.builtin.uri", "uri", "ansible.builtin.get_url", "get_url")) {
+            assertNotNull(module, NoLogPasswordDetector.check(task(module, mapOf("url_username" to "u", "url_password" to "{{ pw }}")), false))
+            assertNotNull("$module, the alias", NoLogPasswordDetector.check(task(module, mapOf("password" to "{{ pw }}")), false))
+            assertNull("$module, a user name only", NoLogPasswordDetector.check(task(module, mapOf("url_username" to "u")), false))
+            assertNull("$module, no_log", NoLogPasswordDetector.check(task(module, mapOf("url_password" to "x"), hasNoLog = true), false))
+        }
+    }
+
+    /** htpasswd is a community.general module; there is no ansible.builtin.htpasswd. */
+    @Test
+    fun flagsHtpasswdUnderItsCollectionName() {
+        val args = mapOf("path" to "/etc/nginx/.htpasswd", "name" to "deploy", "password" to "{{ pw }}")
+        assertNotNull(NoLogPasswordDetector.check(task("community.general.htpasswd", args), false))
+        assertNotNull("the short name", NoLogPasswordDetector.check(task("htpasswd", args), false))
+        assertNull("no password", NoLogPasswordDetector.check(task("community.general.htpasswd", args - "password"), false))
+    }
+
+    /**
+     * Documented limit: a database module's `login_password` (the admin account it connects with) isn't flagged on its
+     * own. A task that creates a user with a password is flagged for that password.
+     */
+    @Test
+    fun aDatabaseLoginPasswordAloneIsNotFlagged() {
+        for (module in listOf("community.mysql.mysql_user", "community.postgresql.postgresql_user")) {
+            assertNull(module, NoLogPasswordDetector.check(task(module, mapOf("name" to "app", "login_password" to "{{ root }}", "state" to "absent")), false))
+            assertNotNull("$module, with the user's password", NoLogPasswordDetector.check(task(module, mapOf("login_password" to "x", "password" to "y")), false))
+        }
+    }
+
     @Test
     fun doesNotFlagWhenModuleNameIsNull() {
         val finding = NoLogPasswordDetector.check(task(null), noLogInherited = false)
