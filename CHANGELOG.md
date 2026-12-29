@@ -18,6 +18,14 @@
   as a templated `no_log`, a mode with an 8 or a 9, or a quoted `key=value`
   line, none is offered and the warning stays. Without a license the fixes
   are marked "(Pro)" and open the license dialog.
+- **Project safety report (Pro).** Tools | Ansible Safety Report exports every
+  safety finding of the project to one file: Markdown, to read or attach to a
+  review, or a SARIF 2.1.0 log for code scanning tools. Each finding comes
+  with its file, its line and the message the editor shows, under a summary
+  of the nine checks. The report covers the Ansible files under the project
+  folder and leaves out excluded folders, and it names any YAML file the IDE
+  couldn't read as YAML, such as one over its size limit. Without a license
+  the actions are marked "(Pro)" and open the license dialog.
 
 ### Changed
 
