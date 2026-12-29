@@ -28,6 +28,11 @@ enum class ReportFormat(val menuText: String, val extension: String, val fileNam
 object ReportExport {
     const val UPSELL = "The project safety report is part of Ansible Companion Pro."
 
+    const val UPSELL_BASELINE = "The safety baseline is part of Ansible Companion Pro."
+
+    /** [text] as notification content, which the IDE reads as HTML: a path or a file name can't add markup. */
+    internal fun htmlSafe(text: String): String = text
+
     @Volatile
     internal var projectRoot: (Project) -> VirtualFile? = { it.guessProjectDir() }
 

@@ -162,4 +162,27 @@ class ProjectSafetyScanTest : BasePlatformTestCase() {
         assertEquals(expected, report.findings.map { "${it.path} ${it.kind}" }.sorted())
         assertEquals(SafetyChecks.TITLES.keys, report.findings.map { it.kind }.toSet())
     }
+
+    fun `test each finding carries its task's module and name, empty when the task has none`() {
+        add("roles/web/tasks/main.yml", ROLE_TASKS)
+        add("site.yml", PLAYBOOK)
+        add(
+            "roles/db/tasks/main.yml",
+            "- ansible.builtin.apt:\n    name: postgresql\n    state: latest\n" +
+                "- name: \"say \\\"hi\\\"\"\n  ansible.builtin.apt:\n    name: x\n    state: latest\n" +
+                "- name:\n    - not a scalar\n  ansible.builtin.apt:\n    name: y\n    state: latest\n",
+        )
+        assertEquals(
+            listOf(
+                "roles/db/tasks/main.yml PACKAGE_LATEST ansible.builtin.apt|",
+                "roles/db/tasks/main.yml PACKAGE_LATEST ansible.builtin.apt|say \"hi\"",
+                "roles/db/tasks/main.yml PACKAGE_LATEST ansible.builtin.apt|",
+                "roles/web/tasks/main.yml NO_LOG_PASSWORD ansible.builtin.user|set the password",
+                "roles/web/tasks/main.yml PACKAGE_LATEST ansible.builtin.apt|upgrade nginx",
+                "site.yml VALIDATE_CERTS_DISABLED ansible.builtin.get_url|fetch",
+                "site.yml RISKY_FILE_PERMISSIONS ansible.builtin.get_url|fetch",
+            ),
+            scan().findings.map { "${it.path} ${it.kind} ${it.module}|${it.task}" },
+        )
+    }
 }
