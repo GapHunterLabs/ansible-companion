@@ -1,11 +1,32 @@
 package dev.gaphunter.ansiblecompanion.fixes
 
+import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.psi.PsiDocumentManager
+
 /**
  * Where a fix would have to guess, none is offered and the warning stays: a templated or empty value, a flow mapping
  * to insert into, a mode that isn't octal, a key=value line that is quoted or spans lines, the value Ansible reads
- * being one the fix can't edit, and the checks that have no fix at all. The mode fixes have their own tests.
+ * being one the fix can't edit, and the checks that have no fix at all. A fix whose finding is gone by the time it
+ * runs changes nothing. The mode fixes have their own tests.
  */
 class SafetyQuickFixNegativeTest : SafetyFixTestBase() {
+
+    fun `test a fix whose finding is gone by the time it runs changes nothing`() {
+        open("nolog_user.yml", testData("nolog_user.before.yml"))
+        caretOn("ansible.builtin.user")
+        val fix = myFixture.availableIntentions.first { it.text == "Add no_log: true" }
+        val passwordLine = text.lines().first { "password:" in it }
+        val start = text.indexOf(passwordLine)
+        WriteCommandAction.runWriteCommandAction(project) {
+            myFixture.editor.document.deleteString(start, start + passwordLine.length + 1)
+        }
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+        val edited = text
+        assertFalse("precondition, the password and its finding are gone", "NO_LOG_PASSWORD" in findingKinds())
+        myFixture.launchAction(fix)
+        assertEquals("the task no longer passes a password, so no_log is not added", edited, text)
+        assertEquals(emptyList<String>(), upsellRequests)
+    }
 
     private fun assertNoFix(why: String, yaml: String, caret: String, kind: String) {
         open("negative.yml", yaml)
