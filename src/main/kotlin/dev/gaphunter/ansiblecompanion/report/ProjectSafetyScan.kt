@@ -1,6 +1,7 @@
 package dev.gaphunter.ansiblecompanion.report
 
-import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.util.Computable
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
@@ -26,7 +27,7 @@ import org.jetbrains.yaml.psi.YAMLSequenceItem
  */
 object ProjectSafetyScan {
     fun scan(project: Project, root: VirtualFile, toolVersion: String, indicator: ProgressIndicator?): SafetyReport {
-        val candidates = ReadAction.compute<List<VirtualFile>, RuntimeException> { yamlFilesUnder(project, root, indicator) }
+        val candidates = inReadAction { yamlFilesUnder(project, root, indicator) }
         var checked = 0
         var notYaml = 0
         val findings = mutableListOf<ProjectFinding>()
@@ -35,7 +36,7 @@ object ProjectSafetyScan {
             val path = relativePath(root, file)
             indicator?.fraction = index.toDouble() / candidates.size
             indicator?.text2 = path
-            val result: FileResult = ReadAction.compute<FileResult, RuntimeException> { check(project, file, path) }
+            val result: FileResult = inReadAction { check(project, file, path) }
             when (result) {
                 is FileResult.Checked -> {
                     checked++
@@ -73,6 +74,9 @@ object ProjectSafetyScan {
         }
         return FileResult.Checked(findings)
     }
+
+    // ReadAction.compute is deprecated from 2026.1 and its replacement doesn't exist in 2024.3; this works in both.
+    private fun <T> inReadAction(compute: () -> T): T = ApplicationManager.getApplication().runReadAction(Computable { compute() })
 
     // The background task's own indicator, and whatever indicator the thread runs under.
     private fun checkCanceled(indicator: ProgressIndicator?) {

@@ -64,8 +64,11 @@ object ReportExport {
         return start + if (withFindings == files) "$findings in $ansibleFiles." else "$findings in $withFindings of $ansibleFiles."
     }
 
+    // The vararg constructor is the only one IntelliJ IDEA 2024.3 has; the (title, description, extension) one that
+    // replaces it from 2025.2 doesn't exist there and fails at runtime. Spread on purpose, so the call keeps the vararg.
+    @Suppress("DEPRECATION")
     private fun askWhere(project: Project, format: ReportFormat, root: VirtualFile): Path? {
-        val descriptor = FileSaverDescriptor("Export Ansible Safety Report", "Every safety finding of the project, in one file", format.extension)
+        val descriptor = FileSaverDescriptor("Export Ansible Safety Report", "Every safety finding of the project, in one file", *arrayOf(format.extension))
         return FileChooserFactory.getInstance().createSaveFileDialog(descriptor, project).save(root, format.fileName)?.file?.toPath()
     }
 
