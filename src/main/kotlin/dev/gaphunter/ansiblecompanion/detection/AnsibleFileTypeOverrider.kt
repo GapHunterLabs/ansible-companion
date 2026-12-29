@@ -23,6 +23,7 @@ class AnsibleFileTypeOverrider : FileTypeOverrider {
 
         val name = file.name.lowercase()
         if (!name.endsWith(".yml") && !name.endsWith(".yaml")) return null
+        if (AnsiblePsiFiles.isInStandaloneRole(file)) return AnsibleYamlFileType
 
         val head = try {
             // Deliberately NOT file.contentsToByteArray(): that path calls

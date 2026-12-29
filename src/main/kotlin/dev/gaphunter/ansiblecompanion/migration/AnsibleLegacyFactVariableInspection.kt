@@ -106,12 +106,16 @@ class AnsibleLegacyFactVariableInspection : LocalInspectionTool() {
         }
 
         private fun isBareExpression(scalar: YAMLScalar): Boolean {
-            val key = when (val parent = scalar.parent) {
+            val parent = scalar.parent
+            val key = when (parent) {
                 is YAMLKeyValue -> parent.keyText
                 is YAMLSequenceItem -> ((parent.parent as? YAMLSequence)?.parent as? YAMLKeyValue)?.keyText
                 else -> null
             }
-            return key in LegacyFactVariableDetector.BARE_EXPRESSION_KEYS
+            if (key in LegacyFactVariableDetector.BARE_EXPRESSION_KEYS) return true
+            // debug's `var`: the scalar's key-value sits in the mapping that is the debug module's value.
+            if (parent !is YAMLKeyValue || key != "var") return false
+            return (parent.parentMapping?.parent as? YAMLKeyValue)?.keyText in LegacyFactVariableDetector.DEBUG_MODULES
         }
     }
 }

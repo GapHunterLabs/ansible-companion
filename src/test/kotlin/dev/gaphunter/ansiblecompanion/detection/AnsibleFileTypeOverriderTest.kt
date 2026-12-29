@@ -26,6 +26,15 @@ class AnsibleFileTypeOverriderTest : BasePlatformTestCase() {
         assertSame("the meta file itself", AnsibleYamlFileType, overrider.getOverriddenFileType(meta))
     }
 
+    fun `test a file of a role folder that was just deleted is asked about without an error`() {
+        myFixture.addFileToProject("ansible-role-gone/meta/main.yml", "galaxy_info:\n  role_name: gone\n")
+        val file = myFixture.addFileToProject("ansible-role-gone/defaults/main.yml", "port: 80\n").virtualFile
+        val role = file.parent.parent
+        com.intellij.openapi.application.WriteAction.run<Exception> { role.delete(this) }
+        assertFalse(file.isValid)
+        assertNull(overrider.getOverriddenFileType(file))
+    }
+
     fun `test without a role's meta file a defaults folder is left alone`() {
         assertNull("no meta", typeOf("app/defaults/main.yml", "port: 80\n"))
         myFixture.addFileToProject("site/meta/other.yml", "x: 1\n")

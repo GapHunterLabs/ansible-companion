@@ -15,13 +15,15 @@ import org.jetbrains.yaml.psi.YAMLSequenceItem
  */
 class YamlAliasAndMergeTest : BasePlatformTestCase() {
 
-    private fun kinds(yaml: String): List<String> {
+    private fun task(yaml: String): YAMLSequenceItem {
         val file = myFixture.configureByText("main.yml", yaml.trimIndent() + "\n")
-        val task = PsiTreeUtil.findChildrenOfType(file, YAMLSequenceItem::class.java).first { item ->
+        return PsiTreeUtil.findChildrenOfType(file, YAMLSequenceItem::class.java).first { item ->
             item.keysValues.any { it.keyText == "name" && (it.value as? YAMLScalar)?.textValue == "t" }
         }
-        return AnsibleSecurityAnnotator().computeFindings(task)?.second.orEmpty().map { it.kind }
     }
+
+    private fun kinds(yaml: String): List<String> =
+        AnsibleSecurityAnnotator().computeFindings(task(yaml))?.second.orEmpty().map { it.kind }
 
     // ---------- an alias in place of the arguments ----------
 
@@ -249,5 +251,163 @@ class YamlAliasAndMergeTest : BasePlatformTestCase() {
     fun `test the merge key is never taken for the module`() {
         assertEquals(listOf("ansible.builtin.copy"), listOf(AnsibleTaskKeywords.moduleKeyAmong(listOf("<<", "name", "ansible.builtin.copy"))))
         assertNull(AnsibleTaskKeywords.moduleKeyAmong(listOf("<<", "name")))
+    }
+
+    // ---------- values, blocks and fixes ----------
+
+    fun `test an alias in an argument's value is read`() {
+        val play = { value: String -> """
+            - name: first
+              ansible.builtin.debug:
+                msg: hi
+              vars:
+                perms: &perms "0644"
+                off: &off false
+            - name: t
+              ansible.builtin.get_url:
+                url: https://example.com/a.tgz
+                dest: /tmp/a.tgz
+                $value
+        """ }
+        assertEquals("a mode through an alias", listOf("VALIDATE_CERTS_DISABLED"), kinds(play("mode: *perms\n                validate_certs: *off")))
+        assertEquals("a mode alias with no anchor", emptyList<String>(), kinds(play("mode: *nowhere")))
+    }
+
+    fun `test an alias in place of args is read`() {
+        assertEquals(emptyList<String>(), kinds("""
+            - name: first
+              ansible.builtin.copy: &shared
+                src: a
+                dest: /etc/a
+                mode: "0644"
+            - name: t
+              ansible.builtin.copy:
+              args: *shared
+        """))
+    }
+
+    fun `test an alias in place of loop_control is read`() {
+        assertEquals(listOf("NO_LOG_PASSWORD"), kinds("""
+            - name: first
+              ansible.builtin.debug:
+                msg: hi
+              vars:
+                ctl: &ctl
+                  loop_var: server
+            - name: t
+              community.mysql.mysql_user:
+                name: app
+                login_password: "{{ server.pw }}"
+              loop: "{{ servers }}"
+              loop_control: *ctl
+        """))
+    }
+
+    fun `test a vault include that merges in an alias with no anchor says nothing about no_log`() {
+        assertEquals(emptyList<String>(), kinds("""
+            - <<: *missing
+              name: t
+              ansible.builtin.include_vars: secrets/vault.yml
+        """))
+        assertEquals("the same task without the merge", listOf("NO_LOG_VAULT_INCLUDE"), kinds("""
+            - name: t
+              ansible.builtin.include_vars: secrets/vault.yml
+        """))
+    }
+
+    fun `test a block's no_log can come through a merge`() {
+        fun play(common: String) = """
+            - name: common
+              ansible.builtin.debug:
+                msg: hi
+              vars:
+                shared: &quiet
+                  $common
+            - <<: *quiet
+              block:
+                - name: t
+                  ansible.builtin.user:
+                    name: deploy
+                    password: "{{ deploy_hash }}"
+        """
+        assertEquals("no_log merged into the block", emptyList<String>(), kinds(play("no_log: true")))
+        assertEquals("the block merges something else", listOf("NO_LOG_PASSWORD"), kinds(play("become: true")))
+        assertEquals("a block merge that can't be read", emptyList<String>(), kinds(play("become: true").replace("<<: *quiet", "<<: *nowhere")))
+    }
+
+    fun `test a merge that can't be read hides the later sources, not the earlier ones`() {
+        fun play(sources: String) = """
+            - name: first
+              ansible.builtin.get_url: &loose
+                validate_certs: false
+                mode: "0644"
+                url: https://example.com/a.tgz
+                dest: /tmp/a.tgz
+            - name: t
+              ansible.builtin.get_url:
+                <<: [$sources]
+                url: https://example.com/b.tgz
+        """
+        assertEquals("the unread one comes first", emptyList<String>(), kinds(play("*nowhere, *loose")))
+        assertEquals("the unread one comes after", listOf("VALIDATE_CERTS_DISABLED"), kinds(play("*loose, *nowhere")))
+    }
+
+    fun `test two merge keys in one mapping are not guessed at`() {
+        assertEquals(emptyList<String>(), kinds("""
+            - name: first
+              ansible.builtin.copy: &a
+                src: a
+              vars:
+                b: &b
+                  dest: /etc/b
+            - name: t
+              ansible.builtin.copy:
+                <<: *a
+                <<: *b
+        """))
+    }
+
+    fun `test a fix is never offered on an alias, so the anchor it shares is never edited`() {
+        val item = task("""
+            - name: first
+              ansible.builtin.get_url: &download
+                validate_certs: false
+                mode: "0644"
+                url: https://example.com/a.tgz
+                dest: /tmp/a.tgz
+            - name: t
+              ansible.builtin.get_url: *download
+        """)
+        assertEquals(listOf("VALIDATE_CERTS_DISABLED"), AnsibleSecurityAnnotator().computeFindings(item)?.second?.map { it.kind })
+        assertEquals(emptyList<Any>(), dev.gaphunter.ansiblecompanion.fixes.SafetyFixPlanner.fixesFor(item, "VALIDATE_CERTS_DISABLED"))
+    }
+
+    fun `test a merge that repeats itself many times over is read once per mapping`() {
+        // Each level merges the one below it twice: read naively, 2^13 mappings, far over the step budget.
+        val anchors = (1..12).joinToString("") { "\n    l$it: &l$it\n      <<: [*l${it - 1}, *l${it - 1}]" }
+        val yaml = "- name: first\n  ansible.builtin.debug:\n    msg: hi\n  vars:\n    l0: &l0\n      src: a$anchors\n" +
+            "- name: t\n  ansible.builtin.copy:\n    <<: *l12\n    dest: /etc/a\n"
+        assertEquals(listOf("RISKY_FILE_PERMISSIONS"), kinds(yaml))
+    }
+
+    fun `test merges nested deeper than any real playbook say nothing`() {
+        fun chain(levels: Int): String {
+            val anchors = (1..levels).joinToString("") { "\n    l$it: &l$it\n      <<: *l${it - 1}" }
+            return "- name: first\n  ansible.builtin.debug:\n    msg: hi\n  vars:\n    l0: &l0\n      src: a$anchors\n" +
+                "- name: t\n  ansible.builtin.copy:\n    <<: *l$levels\n    dest: /etc/a\n"
+        }
+        assertEquals("50 levels", listOf("RISKY_FILE_PERMISSIONS"), kinds(chain(50)))
+        assertEquals("80 levels", emptyList<String>(), kinds(chain(80)))
+    }
+
+    fun `test a merge list longer than the step budget says nothing`() {
+        fun wide(sources: Int): String {
+            val anchors = (0 until sources).joinToString("") { "\n    a$it: &a$it\n      k$it: v" }
+            val list = (0 until sources).joinToString(", ") { "*a$it" }
+            return "- name: first\n  ansible.builtin.debug:\n    msg: hi\n  vars:$anchors\n" +
+                "- name: t\n  ansible.builtin.copy:\n    <<: [$list]\n    dest: /etc/a\n"
+        }
+        assertEquals("900 sources", listOf("RISKY_FILE_PERMISSIONS"), kinds(wide(900)))
+        assertEquals("1100 sources", emptyList<String>(), kinds(wide(1100)))
     }
 }
