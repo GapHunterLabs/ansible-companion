@@ -1,8 +1,8 @@
 # Ansible Companion
 
-IntelliJ/PyCharm plugin. **Encrypt and decrypt Ansible Vault (1.1/AES256
-format) directly in the editor**, without depending on `ansible-vault`
-being installed.
+IntelliJ/PyCharm plugin. **Encrypt and decrypt Ansible Vault (1.1/AES256,
+and 1.2 with a vault ID) directly in the editor**, without depending on
+`ansible-vault` being installed.
 
 ![Ansible Companion: Ansible Vault in the editor, ansible-core 2.20 migration, and ansible-lint's safety checks without the binary](docs/media/hero.gif)
 
@@ -27,10 +27,12 @@ IntelliJ/PyCharm to edit Ansible in the first place, not a Linux VM with
 vim. Asking them to install `ansible-vault` as a prerequisite isn't a way
 out.
 
-`AnsibleVaultCipher` reimplements the 1.1/AES256 format with the JDK's own
-`javax.crypto`, with zero new dependencies. Verified against the real test
-vector from `ansible/ansible`'s own test suite
-(`test/units/parsing/vault/test_vault.py`) and against a real platform test
+`AnsibleVaultCipher` reimplements the 1.1/AES256 format, and 1.2, the same
+format with a vault ID in its header, with the JDK's own `javax.crypto`,
+with zero new dependencies. Verified against real vaults from
+`ansible/ansible`'s own tests (`test/units/parsing/vault/test_vault.py` for
+1.1, `test/integration/targets/ansible-vault/format_1_2_AES256.yml` for 1.2)
+and against a real platform test
 (`BasePlatformTestCase`) that confirms the encrypt→decrypt round-trip on a
 real editor.
 
@@ -39,12 +41,16 @@ real editor.
 ![Encrypt an Ansible Vault file directly in the editor](docs/media/03-vault.gif)
 
 Select text in the editor → right-click:
-- **Encrypt Selection as Ansible Vault**: asks for a password, replaces
-  the selection with a `$ANSIBLE_VAULT;1.1;AES256` block.
+- **Encrypt Selection as Ansible Vault**: asks for the password twice and
+  an optional vault ID, and replaces the selection with a
+  `$ANSIBLE_VAULT;1.1;AES256` block, or `$ANSIBLE_VAULT;1.2;AES256;<vault id>`
+  when a vault ID is given.
 - **Decrypt Ansible Vault Selection**: on an already-encrypted block, asks
   for the password and replaces it with the plain text.
 
-The password is never saved or cached between uses.
+Both show in YAML and plain text files. The password is read the way
+`ansible-vault` reads it: spaces, tabs and line breaks at either end are
+dropped. It is never saved or cached between uses.
 
 ### Migrating to ansible-core 2.20 (Pro)
 

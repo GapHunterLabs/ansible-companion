@@ -1,5 +1,6 @@
 package dev.gaphunter.ansiblecompanion.vault
 
+import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
@@ -20,19 +21,17 @@ class DecryptSelectionAction : AnAction() {
             return
         }
 
-        val chars = VaultPasswordPrompt.ask("Decrypt Ansible Vault") ?: return
-        val password = chars.copyOf()
-        chars.fill('\u0000')
-        if (password.isEmpty()) {
-            Messages.showWarningDialog("Password cannot be empty.", "Ansible Vault")
-            return
-        }
-
+        val password = VaultPasswordPrompt.ask("Decrypt Ansible Vault") ?: return
         try {
-            VaultEditorOps.decrypt(e.project, editor, plan, password)
-            // Real successful decrypt only -- never the catch branch below
+            if (password.isEmpty()) {
+                Messages.showWarningDialog(VaultPassword.EMPTY, "Ansible Vault")
+                return
+            }
+            val openedOnlyWithEdgeSpaces = VaultEditorOps.decrypt(e.project, editor, plan, password)
+            // Real successful decrypt only -- never the catch branches below
             // (wrong password / corrupted vault text).
             ReviewPrompt.recordHit(e.project)
+            if (openedOnlyWithEdgeSpaces) Messages.showWarningDialog(VaultPassword.OPENED_WITH_EDGE_SPACES, "Ansible Vault")
         } catch (ex: AnsibleVaultCipher.VaultFormatException) {
             Messages.showErrorDialog(ex.message ?: "could not decrypt", "Ansible Vault")
         } catch (ex: VaultEditorOps.Refused) {
@@ -42,6 +41,8 @@ class DecryptSelectionAction : AnAction() {
             couldNotInsert(ex)
         } catch (ex: AssertionError) {
             couldNotInsert(ex)
+        } finally {
+            password.fill(Char(0))
         }
     }
 
@@ -56,8 +57,11 @@ class DecryptSelectionAction : AnAction() {
         val LOG = logger<DecryptSelectionAction>()
     }
 
+    override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.BGT
+
     override fun update(e: AnActionEvent) {
         val editor = e.getData(CommonDataKeys.EDITOR)
-        e.presentation.isEnabledAndVisible = editor != null && editor.selectionModel.hasSelection()
+        e.presentation.isEnabledAndVisible = editor != null && editor.selectionModel.hasSelection() &&
+            VaultEditorOps.isVaultFile(editor) && VaultEditorOps.touchesVault(editor)
     }
 }

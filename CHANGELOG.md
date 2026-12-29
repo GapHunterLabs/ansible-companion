@@ -48,8 +48,30 @@
   exists.** The first time a project uses a deprecated fact variable such
   as `ansible_hostname`, one notification says so, once per project and
   plugin version. Without a license the editor still marks nothing.
+- **Encrypting asks for the password twice, as ansible-vault does.** A
+  typing mistake used to leave a secret no one could open. The dialog says
+  so when the two don't match, and the file stays as it was.
+- **Ansible Vault 1.2 opens, and a vault ID can be given when encrypting.**
+  A vault written with `--vault-id` (`$ANSIBLE_VAULT;1.2;AES256;dev`) used
+  to be refused. The encrypt dialog has an optional vault ID, written as a
+  1.2 header the way `--encrypt-vault-id` writes it, and a 1.2 value that
+  was decrypted offers its vault ID again when it is encrypted again. A
+  vault ID with a space, `;`, `@` or a character outside ASCII is refused,
+  because the header can't hold it.
+- **The Vault actions show only where they can work.** Both show in YAML
+  and plain text files, not in source files of another language, and
+  Decrypt shows only when the selection touches a vault.
 
 ### Fixed
+
+- **The vault password is read the way ansible-vault reads it.** Spaces,
+  tabs and line breaks at either end of the password are dropped, when
+  encrypting and when decrypting, as ansible-vault does, so a vault made
+  here opens with the same password on the command line. A vault an
+  earlier version encrypted with such spaces still opens, with a warning
+  that ansible-vault can't open it, so it can be encrypted again. A
+  password with a character that has no UTF-8 form is refused, where it
+  used to be encrypted with a `?` in its place.
 
 - **A long YAML file is no longer read again for every item.** Whether a
   file is Ansible was decided by copying its whole text for each YAML item

@@ -10,8 +10,9 @@ import javax.crypto.spec.SecretKeySpec
  * Ansible Vault encryption and decryption inside the editor, with the
  * password asked in a dialog.
  *
- * Reimplements the 1.1/AES256 format with javax.crypto (JDK, no new
- * dependencies) instead of shelling out to the `ansible-vault` CLI.
+ * Reimplements the 1.1/AES256 format, and 1.2, which is the same with a
+ * vault ID in the header, with javax.crypto (JDK, no new dependencies)
+ * instead of shelling out to the `ansible-vault` CLI.
  * Decided this way because Ansible does NOT run on native Windows
  * (ansible-core fails to import `fcntl`/`os.get_blocking` outside POSIX)
  * and a good share of this plugin's real users will be on IntelliJ/
@@ -29,7 +30,14 @@ import javax.crypto.spec.SecretKeySpec
  * AnsibleVaultCipherTest.
  */
 object AnsibleVaultCipher {
-    private const val HEADER_PREFIX = "\$ANSIBLE_VAULT;1.1;AES256"
+    private const val MAGIC = "\$ANSIBLE_VAULT"
+    private const val CIPHER_NAME = "AES256"
+    private const val VERSION_1_1 = "1.1"
+    private const val VERSION_1_2 = "1.2"
+    private const val DEFAULT_VAULT_ID = "default"
+    private const val UNSUPPORTED = "not a supported vault: the header must be \$ANSIBLE_VAULT;1.1;AES256 or " +
+        "\$ANSIBLE_VAULT;1.2;AES256;<vault id>"
+    private const val BAD_VAULT_ID = "the vault ID can't hold spaces, ';', '@' or characters outside ASCII"
     private const val PBKDF2_ITERATIONS = 10000
     private const val KEY_LEN = 32
     private const val IV_LEN = 16
@@ -46,9 +54,23 @@ object AnsibleVaultCipher {
 
     fun looksEncrypted(text: String): Boolean = text.trimStart().startsWith("\$ANSIBLE_VAULT;")
 
-    fun header(vaultText: String): Header = Header("1.1", null)
+    /**
+     * Reads the first line the way ansible-core does (`_parse_vaulttext_envelope`): split on `;`, each field stripped,
+     * and a fourth field, when there is one, is the vault ID. Only 1.1 and 1.2 with AES256 are taken, the two formats
+     * ansible-core writes. The message never repeats what the header holds.
+     */
+    fun header(vaultText: String): Header {
+        val first = vaultText.trim().lineSequence().firstOrNull().orEmpty()
+        val fields = first.split(';').map { it.trim() }
+        if (fields.size < 3 || fields[0] != MAGIC || fields[1] !in setOf(VERSION_1_1, VERSION_1_2) || fields[2] != CIPHER_NAME) {
+            throw VaultFormatException(UNSUPPORTED)
+        }
+        return Header(fields[1], fields.getOrNull(3)?.takeIf { it.isNotEmpty() })
+    }
 
-    fun isValidVaultId(vaultId: String): Boolean = true
+    /** A vault ID the header can hold and ansible-core reads back as it is: printable ASCII, without `;` or `@`. */
+    fun isValidVaultId(vaultId: String): Boolean =
+        vaultId.isNotEmpty() && vaultId.all { it.code in 0x21..0x7E && it != ';' && it != '@' }
 
     fun decrypt(vaultText: String, password: String): ByteArray = decrypt(vaultText, password.toByteArray(Charsets.UTF_8))
 
@@ -57,10 +79,8 @@ object AnsibleVaultCipher {
 
     fun decrypt(vaultText: String, password: ByteArray): ByteArray {
         requirePassword(password)
+        header(vaultText)
         val lines = vaultText.trim().lines()
-        if (lines.isEmpty() || !lines[0].trim().startsWith(HEADER_PREFIX)) {
-            throw VaultFormatException("not a supported 1.1/AES256 vault")
-        }
         val outerHex = lines.drop(1).joinToString("") { it.trim() }
         val inner = String(hexDecode(outerHex), Charsets.US_ASCII)
         val parts = inner.split("\n")
@@ -76,16 +96,21 @@ object AnsibleVaultCipher {
         val iv = derived.copyOfRange(KEY_LEN * 2, KEY_LEN * 2 + IV_LEN)
 
         val hmacActual = hmacSha256(key2, ciphertext)
-        if (!hmacActual.contentEquals(hmacExpected)) {
-            throw VaultFormatException("wrong password or corrupted vault (HMAC mismatch)")
-        }
+        if (!hmacActual.contentEquals(hmacExpected)) throw WrongPassword()
 
         val cipher = Cipher.getInstance("AES/CTR/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key1, "AES"), IvParameterSpec(iv))
         return unpadPkcs7(cipher.doFinal(ciphertext))
     }
 
+    /**
+     * Writes 1.2 with [vaultId] in the header, or 1.1 when there is none or it is `default`, as ansible-core's
+     * `format_vaulttext_envelope` does. A vault ID that can't go in the header is refused before anything is derived.
+     */
     fun encrypt(plaintext: ByteArray, password: ByteArray, salt: ByteArray = randomSalt(), vaultId: String? = null): String {
+        val label = vaultId?.takeIf { it.isNotEmpty() && it != DEFAULT_VAULT_ID }
+        if (label != null && !isValidVaultId(label)) throw VaultFormatException(BAD_VAULT_ID)
+        val header = if (label == null) "$MAGIC;$VERSION_1_1;$CIPHER_NAME" else "$MAGIC;$VERSION_1_2;$CIPHER_NAME;$label"
         requirePassword(password)
         val derived = pbkdf2HmacSha256(password, salt, PBKDF2_ITERATIONS, KEY_LEN * 2 + IV_LEN)
         val key1 = derived.copyOfRange(0, KEY_LEN)
@@ -99,7 +124,7 @@ object AnsibleVaultCipher {
 
         val inner = hexEncode(salt) + "\n" + hexEncode(hmac) + "\n" + hexEncode(ciphertext)
         val outerHex = hexEncode(inner.toByteArray(Charsets.US_ASCII))
-        return HEADER_PREFIX + "\n" + outerHex.chunked(LINE_WRAP).joinToString("\n")
+        return header + "\n" + outerHex.chunked(LINE_WRAP).joinToString("\n")
     }
 
     // -- primitives ----------------------------------------------------------

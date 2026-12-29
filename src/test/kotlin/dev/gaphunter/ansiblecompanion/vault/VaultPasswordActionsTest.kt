@@ -179,18 +179,18 @@ class VaultPasswordActionsTest : BasePlatformTestCase() {
 
     fun `test the vault ID of a decrypted value is offered when it is encrypted again`() {
         val vault = AnsibleVaultCipher.encrypt("s3cret".toByteArray(), "right-pw", vaultId = "prod")
-        myFixture.configureByText("vars.yml", "secret: !vault |\n  " + vault.replace("\n", "\n  ") + "\n")
-        myFixture.editor.selectionModel.setSelection(0, text().trimEnd().length)
+        myFixture.configureByText("vars.yml", "a: 1\nsecret: !vault |\n  " + vault.replace("\n", "\n  ") + "\n")
+        myFixture.editor.selectionModel.setSelection(text().indexOf("secret"), text().trimEnd().length)
         decryptWith("right-pw")
         decrypt()
         assertEquals(emptyList<String>(), messages)
-        assertEquals("secret: s3cret\n", text())
+        assertEquals("a: 1\nsecret: 's3cret'\n", text())
 
         encryptWith("right-pw", vaultId = "prod")
-        myFixture.editor.selectionModel.setSelection(text().indexOf("s3cret"), text().indexOf("s3cret") + 6)
+        myFixture.editor.selectionModel.setSelection(text().indexOf("secret"), text().trimEnd().length)
         encrypt()
         assertEquals(listOf<String?>("prod"), offered)
-        assertTrue(text(), text().startsWith("secret: !vault |\n  \$ANSIBLE_VAULT;1.2;AES256;prod\n"))
+        assertTrue(text(), text().startsWith("a: 1\nsecret: !vault |\n  \$ANSIBLE_VAULT;1.2;AES256;prod\n"))
     }
 
     fun `test a version 1_1 vault decrypted after a 1_2 one offers no vault ID`() {
