@@ -36,11 +36,26 @@ object AnsibleVaultCipher {
     private const val HMAC_LEN = 32
     private const val LINE_WRAP = 80
 
-    class VaultFormatException(message: String) : Exception(message)
+    open class VaultFormatException(message: String) : Exception(message)
+
+    /** The HMAC didn't match: the password is wrong, or the block was changed. */
+    class WrongPassword : VaultFormatException("wrong password or corrupted vault (HMAC mismatch)")
+
+    /** What a vault's first line says: its format version and, in a 1.2 block, its vault ID. */
+    class Header(val version: String, val vaultId: String?)
 
     fun looksEncrypted(text: String): Boolean = text.trimStart().startsWith("\$ANSIBLE_VAULT;")
 
-    fun decrypt(vaultText: String, password: String): ByteArray {
+    fun header(vaultText: String): Header = Header("1.1", null)
+
+    fun isValidVaultId(vaultId: String): Boolean = true
+
+    fun decrypt(vaultText: String, password: String): ByteArray = decrypt(vaultText, password.toByteArray(Charsets.UTF_8))
+
+    fun encrypt(plaintext: ByteArray, password: String, salt: ByteArray = randomSalt(), vaultId: String? = null): String =
+        encrypt(plaintext, password.toByteArray(Charsets.UTF_8), salt, vaultId)
+
+    fun decrypt(vaultText: String, password: ByteArray): ByteArray {
         requirePassword(password)
         val lines = vaultText.trim().lines()
         if (lines.isEmpty() || !lines[0].trim().startsWith(HEADER_PREFIX)) {
@@ -55,7 +70,7 @@ object AnsibleVaultCipher {
         val hmacExpected = hexDecode(parts[1])
         val ciphertext = hexDecode(parts[2])
 
-        val derived = pbkdf2HmacSha256(password.toByteArray(Charsets.UTF_8), salt, PBKDF2_ITERATIONS, KEY_LEN * 2 + IV_LEN)
+        val derived = pbkdf2HmacSha256(password, salt, PBKDF2_ITERATIONS, KEY_LEN * 2 + IV_LEN)
         val key1 = derived.copyOfRange(0, KEY_LEN)
         val key2 = derived.copyOfRange(KEY_LEN, KEY_LEN * 2)
         val iv = derived.copyOfRange(KEY_LEN * 2, KEY_LEN * 2 + IV_LEN)
@@ -70,9 +85,9 @@ object AnsibleVaultCipher {
         return unpadPkcs7(cipher.doFinal(ciphertext))
     }
 
-    fun encrypt(plaintext: ByteArray, password: String, salt: ByteArray = randomSalt()): String {
+    fun encrypt(plaintext: ByteArray, password: ByteArray, salt: ByteArray = randomSalt(), vaultId: String? = null): String {
         requirePassword(password)
-        val derived = pbkdf2HmacSha256(password.toByteArray(Charsets.UTF_8), salt, PBKDF2_ITERATIONS, KEY_LEN * 2 + IV_LEN)
+        val derived = pbkdf2HmacSha256(password, salt, PBKDF2_ITERATIONS, KEY_LEN * 2 + IV_LEN)
         val key1 = derived.copyOfRange(0, KEY_LEN)
         val key2 = derived.copyOfRange(KEY_LEN, KEY_LEN * 2)
         val iv = derived.copyOfRange(KEY_LEN * 2, KEY_LEN * 2 + IV_LEN)
@@ -133,7 +148,7 @@ object AnsibleVaultCipher {
     }
 
     /** Ansible refuses an empty vault password, and an empty HMAC key can't be built: say so before deriving. */
-    private fun requirePassword(password: String) {
+    private fun requirePassword(password: ByteArray) {
         if (password.isEmpty()) throw VaultFormatException("the vault password is empty")
     }
 

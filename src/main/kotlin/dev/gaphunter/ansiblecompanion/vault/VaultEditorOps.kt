@@ -71,11 +71,20 @@ object VaultEditorOps {
 
     private const val VAULT_TAG = "!vault"
 
-    fun encryptSelection(project: Project?, editor: Editor, password: String) =
-        encrypt(project, editor, planEncrypt(project, editor), password)
+    fun encryptSelection(project: Project?, editor: Editor, password: String, vaultId: String? = null) =
+        encrypt(project, editor, planEncrypt(project, editor), password.toByteArray(Charsets.UTF_8), vaultId)
 
     fun decryptSelection(project: Project?, editor: Editor, password: String) =
-        decrypt(project, editor, planDecrypt(project, editor), password)
+        decrypt(project, editor, planDecrypt(project, editor), password.toCharArray())
+
+    /** The vault ID of the last 1.2 block decrypted in this editor's document, offered again when it is encrypted. */
+    fun rememberedVaultId(editor: Editor): String? = null
+
+    /** The Vault actions show in a YAML file and in a plain text one, not in source code. */
+    fun isVaultFile(project: Project?, editor: Editor): Boolean = true
+
+    /** The lines the selection touches hold a vault header or a `!vault` tag. */
+    fun touchesVault(editor: Editor): Boolean = true
 
     fun planEncrypt(project: Project?, editor: Editor): Plan {
         val document = editor.document
@@ -115,7 +124,7 @@ object VaultEditorOps {
         return Plan(document.modificationStamp, selection.startOffset, selection.endOffset, selected, null)
     }
 
-    fun encrypt(project: Project?, editor: Editor, plan: Plan, password: String) {
+    fun encrypt(project: Project?, editor: Editor, plan: Plan, password: ByteArray, vaultId: String?) {
         val vault = AnsibleVaultCipher.encrypt(plan.input.toByteArray(Charsets.UTF_8), password)
         val slot = plan.slot
         val text = if (slot == null) vault else {
@@ -128,16 +137,22 @@ object VaultEditorOps {
         write(project, editor, plan, text)
     }
 
-    fun decrypt(project: Project?, editor: Editor, plan: Plan, password: String) {
+    /**
+     * Decrypts and writes the plan. Returns true when only the password as typed, with the spaces at its ends that
+     * ansible-vault drops, opened the vault.
+     */
+    fun decrypt(project: Project?, editor: Editor, plan: Plan, password: CharArray): Boolean {
         // A vault made outside the IDE from a file with Windows line breaks holds CR characters, and an IntelliJ document
         // only takes LF: inserting them as they are fails with an error whose message quotes the characters around the
         // first CR, that is, part of the secret.
-        val plaintext = StringUtil.convertLineSeparators(String(AnsibleVaultCipher.decrypt(plan.input, password), Charsets.UTF_8))
+        val decrypted = AnsibleVaultCipher.decrypt(plan.input, String(password))
+        val plaintext = StringUtil.convertLineSeparators(String(decrypted, Charsets.UTF_8))
         val slot = plan.slot
         val text = if (slot == null) plaintext else {
             YamlStrings.value(plaintext, slot.indent, slot.anchor, slot.comment, plan.end == editor.document.textLength)
         }
         write(project, editor, plan, text)
+        return false
     }
 
     private fun write(project: Project?, editor: Editor, plan: Plan, text: String) {

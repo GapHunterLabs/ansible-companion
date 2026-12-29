@@ -21,7 +21,7 @@ class DecryptSelectionAction : AnAction() {
         }
 
         val chars = VaultPasswordPrompt.ask("Decrypt Ansible Vault") ?: return
-        val password = String(chars)
+        val password = chars.copyOf()
         chars.fill('\u0000')
         if (password.isEmpty()) {
             Messages.showWarningDialog("Password cannot be empty.", "Ansible Vault")

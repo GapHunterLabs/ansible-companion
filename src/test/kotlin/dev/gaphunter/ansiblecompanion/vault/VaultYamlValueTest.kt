@@ -184,7 +184,7 @@ class VaultYamlValueTest : BasePlatformTestCase() {
         open("pass: <selection>s3cret</selection>\n")
         val plan = VaultEditorOps.planEncrypt(project, myFixture.editor)
         WriteCommandAction.runWriteCommandAction(project) { myFixture.editor.document.insertString(0, "# new\n") }
-        assertRefused(VaultEditorOps.FILE_CHANGED) { VaultEditorOps.encrypt(project, myFixture.editor, plan, "pw") }
+        assertRefused(VaultEditorOps.FILE_CHANGED) { VaultEditorOps.encrypt(project, myFixture.editor, plan, "pw".toByteArray(), null) }
     }
 
     fun `test a damaged vault value is a format error and leaves the document alone`() {
@@ -395,8 +395,10 @@ class VaultYamlValueTest : BasePlatformTestCase() {
         val messages = mutableListOf<String>()
         val savedDialog = TestDialogManager.setTestDialog { message -> messages += message; Messages.OK }
         val savedAsk = VaultPasswordPrompt.ask
+        val savedAskToEncrypt = VaultPasswordPrompt.askToEncrypt
         var asked = 0
         VaultPasswordPrompt.ask = { asked++; null }
+        VaultPasswordPrompt.askToEncrypt = { _, _ -> asked++; null }
         try {
             open("msg: <selection>hello</selection> world\n")
             val event = TestActionEvent.createTestEvent(
@@ -406,6 +408,7 @@ class VaultYamlValueTest : BasePlatformTestCase() {
             DecryptSelectionAction().actionPerformed(event)
         } finally {
             VaultPasswordPrompt.ask = savedAsk
+            VaultPasswordPrompt.askToEncrypt = savedAskToEncrypt
             TestDialogManager.setTestDialog(savedDialog ?: TestDialog.DEFAULT)
         }
         assertEquals(0, asked)

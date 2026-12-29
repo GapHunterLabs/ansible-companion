@@ -18,16 +18,16 @@ class EncryptSelectionAction : AnAction() {
             return
         }
 
-        val chars = VaultPasswordPrompt.ask("Encrypt as Ansible Vault") ?: return
-        val password = String(chars)
-        chars.fill('\u0000')
+        val answer = VaultPasswordPrompt.askToEncrypt("Encrypt as Ansible Vault", null) ?: return
+        val password = String(answer.password)
+        answer.password.fill('\u0000')
         if (password.isEmpty()) {
             Messages.showWarningDialog("Password cannot be empty.", "Ansible Vault")
             return
         }
 
         try {
-            VaultEditorOps.encrypt(e.project, editor, plan, password)
+            VaultEditorOps.encrypt(e.project, editor, plan, password.toByteArray(Charsets.UTF_8), null)
         } catch (ex: VaultEditorOps.Refused) {
             Messages.showWarningDialog(ex.message ?: VaultEditorOps.FILE_CHANGED, "Ansible Vault")
             return

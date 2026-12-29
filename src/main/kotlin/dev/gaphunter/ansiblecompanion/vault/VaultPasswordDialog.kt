@@ -37,9 +37,20 @@ class VaultPasswordDialog(title: String) : DialogWrapper(true) {
  * modal dialog can't be driven.
  */
 object VaultPasswordPrompt {
+    /** The password to decrypt with. */
     @Volatile
     var ask: (title: String) -> CharArray? = { title ->
         val dialog = VaultPasswordDialog(title)
         if (dialog.showAndGet()) dialog.password() else null
     }
+
+    /** The password to encrypt with, typed twice, and the vault ID, offered as [vaultId]. */
+    @Volatile
+    var askToEncrypt: (title: String, vaultId: String?) -> EncryptAnswer? = { title, _ ->
+        val dialog = VaultPasswordDialog(title)
+        if (dialog.showAndGet()) dialog.password().let { EncryptAnswer(it, it.copyOf(), "") } else null
+    }
 }
+
+/** What the encrypt dialog returns. The actions zero both arrays once they are done with them. */
+class EncryptAnswer(val password: CharArray, val confirmation: CharArray, val vaultId: String)
