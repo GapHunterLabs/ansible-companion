@@ -206,8 +206,18 @@ class SaveSafetyBaselineActionTest : BasePlatformTestCase() {
         assertEquals(1, notes.size)
         val (text, type) = notes.single()
         assertEquals(NotificationType.ERROR, type)
-        assertTrue(text, text.startsWith("The Ansible safety baseline couldn't be saved to .gaphunter-ansible-baseline.json: "))
+        assertEquals("The Ansible safety baseline couldn't be saved to .gaphunter-ansible-baseline.json: a folder has that name", text)
         assertTrue(root.findChild(SafetyBaseline.FILE_NAME)!!.isDirectory)
+    }
+
+    fun `test saving right after an edit accepts the edited task, not its old text`() {
+        val file = myFixture.addFileToProject("roles/web/tasks/main.yml", ROLE_TASKS)
+        exportMarkdown()
+        WriteAction.run<Exception> { VfsUtil.saveText(file.virtualFile, ROLE_TASKS.replace("set the password", "set the app password")) }
+        perform(SaveSafetyBaselineAction())
+        val saved = baselineText().orEmpty()
+        assertTrue(saved, "\"task\": \"set the app password\"" in saved)
+        assertFalse(saved, "\"task\": \"set the password\"" in saved)
     }
 
     fun `test in a folder on disk the baseline is saved there and read back fresh`() {

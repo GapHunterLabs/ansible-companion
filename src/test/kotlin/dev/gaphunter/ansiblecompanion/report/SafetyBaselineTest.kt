@@ -89,6 +89,14 @@ class SafetyBaselineTest : TestCase() {
         assertEquals("both copies of a duplicate are kept", 2, read.count { it == SafetyBaseline.entryOf(apt) })
     }
 
+    fun `test control characters are written as JSON escapes, never raw`() {
+        // A reader may take raw control characters, so the round trip above can't tell; this checks what is written.
+        val escape = "\\" + "u"
+        val text = SafetyBaseline.render(listOf(user.copy(task = "a" + 1.toChar() + "b" + 31.toChar() + "c" + 0.toChar())))
+        assertTrue(text, "\"task\": \"a${escape}0001b${escape}001fc${escape}0000\"" in text)
+        assertEquals("only the line breaks of the layout", text.count { it == '\n' }, text.count { it < ' ' })
+    }
+
     fun `test a byte order mark at the start is accepted`() {
         val text = 0xFEFF.toChar() + "{\"version\":1,\"findings\":[${entryJson()}]}"
         assertEquals(listOf(BaselineEntry("a.yml", "RISKY_OCTAL", "file", "t")), parse(text))
