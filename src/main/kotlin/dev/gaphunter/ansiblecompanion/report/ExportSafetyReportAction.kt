@@ -33,10 +33,13 @@ abstract class ExportSafetyReportAction(private val format: ReportFormat) : Dumb
             return
         }
         val destination = ReportExport.chooseDestination(project, format, root) ?: return
+        ReportExport.commitDocuments(project)
         ReportExport.runInBackground(project, "Exporting the Ansible safety report") { indicator ->
             val (text, type) = try {
                 ReportExport.writtenMessage(ReportExport.export(project, root, format, destination, indicator), destination) to
                     NotificationType.INFORMATION
+            } catch (ex: InvalidBaselineException) {
+                "The Ansible safety report wasn't written: ${ex.message}. Fix the file, or save the baseline again." to NotificationType.ERROR
             } catch (ex: IOException) {
                 "The Ansible safety report couldn't be written to $destination: ${ex.message ?: ex.javaClass.simpleName}" to
                     NotificationType.ERROR

@@ -13,7 +13,9 @@ import com.intellij.psi.PsiManager
 import com.intellij.psi.util.PsiTreeUtil
 import dev.gaphunter.ansiblecompanion.detection.AnsiblePsiFiles
 import dev.gaphunter.ansiblecompanion.security.AnsibleSecurityAnnotator
+import dev.gaphunter.ansiblecompanion.security.AnsibleTaskExtractor
 import org.jetbrains.yaml.psi.YAMLFile
+import org.jetbrains.yaml.psi.YAMLScalar
 import org.jetbrains.yaml.psi.YAMLSequenceItem
 
 /**
@@ -70,7 +72,9 @@ object ProjectSafetyScan {
         val findings = PsiTreeUtil.findChildrenOfType(psiFile, YAMLSequenceItem::class.java).flatMap { item ->
             val (anchor, found) = annotator.computeFindings(item) ?: return@flatMap emptyList()
             val position = StringUtil.offsetToLineColumn(text, anchor.textRange.startOffset)
-            found.map { ProjectFinding(path, position.line + 1, position.column + 1, it.kind, it.message) }
+            val module = AnsibleTaskExtractor.extract(item).moduleName.orEmpty()
+            val task = (item.keysValues.firstOrNull { it.keyText == "name" }?.value as? YAMLScalar)?.textValue.orEmpty()
+            found.map { ProjectFinding(path, position.line + 1, position.column + 1, it.kind, it.message, module, task) }
         }
         return FileResult.Checked(findings)
     }

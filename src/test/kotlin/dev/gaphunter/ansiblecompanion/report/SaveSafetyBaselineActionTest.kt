@@ -160,7 +160,10 @@ class SaveSafetyBaselineActionTest : BasePlatformTestCase() {
         WriteAction.run<Exception> { VfsUtil.saveText(file.virtualFile, "# a comment\n\n$ROLE_TASKS") }
         val report = exportMarkdown()
         assertTrue(report, "found nothing new to report." in report)
+        assertTrue(report, "2 findings accepted in the baseline" in report)
         assertFalse(report, "no longer in the project" in report)
+        // The scan saw the moved lines, so the match above didn't come from the old text.
+        assertEquals(listOf(4, 8), ProjectSafetyScan.scan(project, root, "test", null).findings.map { it.line })
     }
 
     fun `test renaming a task makes its finding new and the accepted one gone`() {
@@ -258,6 +261,13 @@ class SaveSafetyBaselineActionTest : BasePlatformTestCase() {
         perform(action)
         assertEquals(1, upsells.size)
         assertNull(root.findChild(SafetyBaseline.FILE_NAME))
+    }
+
+    fun `test the IDE notification shows a message as plain text, never as markup`() {
+        val notification = ReportExport.notificationOf("<b>x</b> & <a href=\"https://example.com\">y</a>.md", NotificationType.ERROR)
+        assertEquals("&lt;b&gt;x&lt;/b&gt; &amp; &lt;a href=&quot;https://example.com&quot;&gt;y&lt;/a&gt;.md", notification.content)
+        assertEquals(NotificationType.ERROR, notification.type)
+        assertEquals("Ansible Companion", notification.groupId)
     }
 
     fun `test without a project the action is hidden and does nothing`() {
