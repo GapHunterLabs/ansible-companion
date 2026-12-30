@@ -1,6 +1,6 @@
 # Privacy Policy: Ansible Companion
 
-**Effective date:** 2026-12-29
+**Effective date:** 2026-12-30
 
 Ansible Companion is a Gap Hunter Labs plugin for IntelliJ Platform IDEs.
 This policy is short because the plugin's design makes it short: there
@@ -8,10 +8,11 @@ is nothing to disclose beyond what's below.
 
 ## What this plugin collects
 
-**Nothing.** Ansible Companion does not collect, transmit, or sell
-any data: no source code, no file contents, no usage analytics, no
-telemetry, no personally identifiable information. The plugin sends no
-crash reports itself; the IDE can, as described under Error reports.
+**The plugin itself collects and sends nothing.** Ansible Companion has no
+telemetry of its own: it doesn't collect, transmit, or sell source code, file
+contents, usage analytics, or personally identifiable information. The plugin
+sends no crash reports itself; the IDE can, through the error reporter this
+plugin registers, as described under Error reports.
 
 ## What it keeps on your machine
 
@@ -32,13 +33,28 @@ reporter. The plugin itself sends nothing. When the IDE attributes an exception
 or a UI freeze to this plugin, the IDE can send a report to JetBrains
 Marketplace, where I can read it:
 
-- It is sent when you choose to send it from the IDE's error dialog. IDE
-  versions that offer automatic error reporting can also send it on their own
-  if you have turned that on in the IDE settings.
-- The IDE builds the report. It carries the error message and stack trace (for
-  a freeze, the thread dumps the IDE attaches), the IDE, Java and operating
-  system versions, this plugin's name and version, the last IDE action you ran,
-  an identifier of your IDE installation, and anything you write in the dialog.
+- It is sent when you choose to send it from the IDE's error dialog.
+- IDE versions with automatic error reporting also send it on their own,
+  without the dialog. In IntelliJ IDEA 2026.3.2 automatic error reporting is
+  on by default until you turn it off, and this plugin's reports take that
+  path because the plugin registers this reporter. IntelliJ IDEA 2024.3 and
+  2025.2 have no automatic error reporting. I checked those three versions of
+  IntelliJ IDEA; the versions between them, other JetBrains IDEs, or a later
+  change of the default by JetBrains may behave differently.
+- The IDE builds the report. It carries:
+  - the error message and stack trace (for a freeze, the thread dumps the IDE
+    attaches);
+  - the IDE's name, version and build, its update channel, and the builds you
+    chose to skip;
+  - the Java version and vendor, and the operating system: its name, plus its
+    version and CPU architecture in 2025.2 and 2026.3.2, and the CPU count in
+    2026.3.2;
+  - this plugin's id, name and version, and the last IDE action you ran;
+  - an identifier of your IDE installation;
+  - in 2026.3.2, the IDs of the plugins you installed that the IDE doesn't
+    bundle (the ones it treats as safe to report), and whether the report was
+    sent automatically;
+  - anything you write in the dialog.
 - It doesn't carry your JetBrains Account: the login it sends is a fixed
   anonymous one, and the IDE adds the account's e-mail only when it is a
   @jetbrains.com address.
@@ -51,7 +67,12 @@ Marketplace, where I can read it:
 IDE (see Error reports above). Ansible Companion makes zero network calls
 during normal operation. Every check, detection, and analysis it performs runs
 entirely in-process, inside your IDE, against the code already open in
-your editor. Nothing you write, open, or edit is ever sent anywhere.
+your editor, and the plugin itself sends none of it anywhere. An error report
+is the one way part of it can leave your machine: the stack trace or thread
+dump the IDE puts in a report can include file paths, and an error message
+can include a fragment of the text the IDE was working on, when the exception
+the IDE reports quotes it. That comes from the IDE's error report, not from
+telemetry of the plugin.
 
 The one narrow exception: this plugin includes an optional paid Pro
 tier. The IDE's built-in `LicensingFacade` may validate a purchased
@@ -62,8 +83,14 @@ detection/analysis logic, which still never leaves your machine.
 
 ## Third parties
 
-None. Ansible Companion has no third-party SDKs, no analytics libraries,
-no ad networks, no external dependencies that phone home.
+The plugin itself uses no third-party service: no third-party SDKs, no
+analytics libraries, no ad networks, no external dependencies that phone
+home.
+
+Error reports are separate: the IDE, not the plugin, sends them to JetBrains
+Marketplace, and JetBrains handles them under its privacy policy (see Error
+reports). A Pro license check also goes through the IDE and JetBrains (see
+Network access).
 
 ## Changes to this policy
 
