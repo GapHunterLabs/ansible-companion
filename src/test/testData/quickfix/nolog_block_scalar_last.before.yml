@@ -1,0 +1,11 @@
+- name: call the API
+  ansible.builtin.uri:
+    url: https://api.example.com/items
+    method: POST
+    url_password: "{{ api_pw }}"
+    body: |
+      {"name": "item"}
+
+- name: next task
+  ansible.builtin.debug:
+    msg: done

@@ -1,0 +1,6 @@
+- name: create the app directory
+  ansible.builtin.file:
+    path: /srv/app
+    state: directory
+    owner: app
+    mode: "0700"

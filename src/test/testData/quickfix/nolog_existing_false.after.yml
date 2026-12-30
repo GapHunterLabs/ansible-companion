@@ -1,0 +1,6 @@
+- name: create the database user
+  community.mysql.mysql_user:
+    name: app
+    password: "{{ db_pw }}"
+  no_log: true
+  tags: [db]

@@ -1,0 +1,4 @@
+- name: create the lock file
+  ansible.builtin.file:
+    path: /var/lock/app.lock
+    state: touch

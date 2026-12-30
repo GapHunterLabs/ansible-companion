@@ -1,0 +1,5 @@
+- name: check the service
+  ansible.builtin.uri:
+    url: https://internal.example.com/health
+  args:
+    validate_certs: true

@@ -1,0 +1,4 @@
+- name: set the app user's password
+  ansible.builtin.user:
+    name: appuser
+    password: "{{ vault_app_password }}"

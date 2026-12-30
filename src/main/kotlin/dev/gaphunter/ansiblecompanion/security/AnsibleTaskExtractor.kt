@@ -52,8 +52,8 @@ data class AnsibleTask(
 )
 
 object AnsibleTaskExtractor {
-    /** Modules whose free-form text is a command line, not `key=value` arguments. */
-    private val RAW_COMMAND_MODULES = setOf("command", "shell", "raw", "script", "win_command", "win_shell")
+    /** Modules whose free-form text is a command line, not `key=value` arguments. The quick fixes read it too. */
+    internal val RAW_COMMAND_MODULES = setOf("command", "shell", "raw", "script", "win_command", "win_shell")
 
     /** Generous ceiling for how many block/rescue/always levels to walk up -- real playbooks never nest this deep. */
     private const val MAX_ANCESTOR_DEPTH = 20

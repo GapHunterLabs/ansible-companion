@@ -34,6 +34,7 @@
         </ul>
         <p><b>Ansible Companion Pro</b> (paid, with a free trial)</p>
         <ul>
+          <li><b>Quick fixes for the safety checks:</b> add <code>no_log: true</code>, set <code>validate_certs: true</code>, quote a decimal mode as the octal it looks like (<code>mode: 755</code> becomes <code>mode: "0755"</code>), replace <code>state: latest</code> with <code>present</code>, and pick a mode for a new file or directory. One finding at a time, or all of a file at once except the mode, which stays your choice.</li>
           <li><b>FQCN-aware completion</b> for 649 modules: <code>ansible.builtin.*</code>, <code>community.general.*</code> and <code>ansible.posix.*</code>.</li>
           <li><b>Jinja2 highlighting</b> for <code>{{ }}</code>, <code>{% %}</code> and <code>{# #}</code> inside Ansible YAML.</li>
           <li><b>Role navigation:</b> Ctrl+Click (or Ctrl+B) on a role reference opens its <code>tasks/main.yml</code>.</li>

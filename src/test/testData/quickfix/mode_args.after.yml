@@ -1,0 +1,6 @@
+- name: render the config
+  ansible.builtin.template:
+  args:
+    src: app.conf.j2
+    dest: /etc/app.conf
+    mode: "0644"

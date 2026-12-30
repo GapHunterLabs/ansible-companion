@@ -1,0 +1,7 @@
+- name: database setup
+  block:
+    - name: create the user
+      community.postgresql.postgresql_user:
+        name: app
+        password: "{{ pg_pw }}"
+  become: true
