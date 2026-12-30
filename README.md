@@ -2,7 +2,7 @@
 
 IntelliJ/PyCharm plugin. **Nine safety checks for Ansible YAML, free, with
 no `ansible-lint` or `ansible-core` binary required.** Pro adds quick fixes
-for them, a project safety report, a baseline and the ansible-core 2.20
+for six of the nine, a project safety report, a baseline and the ansible-core 2.20
 migration check. It also encrypts and decrypts Ansible Vault (1.1/AES256,
 and 1.2 with a vault ID) directly in the editor, without depending on
 `ansible-vault` being installed.
@@ -59,7 +59,7 @@ dropped. It is never saved or cached between uses.
 
 Nine checks, static, with no `ansible-lint`/`ansible-core` binary required
 (they work natively on Windows). They warn in the editor without a
-license; the quick fixes for them are Pro.
+license. Pro has quick fixes for six of the nine.
 
 Package, checkout and content safety:
 - A package manager task (`apt`, `dnf`, `yum`, `package`, `pip`, `npm`,

@@ -17,7 +17,7 @@
          XML spec forbids it inside comments and patchPluginXml will crash. -->
     <product-descriptor code="PANSIBLECOMPANI" release-date="20261019" release-version="20267" optional="true"/>
     <description><![CDATA[
-        <p>Nine free safety checks for Ansible YAML, with no ansible-lint or ansible-core binary required. Pro adds quick fixes for them, a project safety report, a baseline and the ansible-core 2.20 migration check. Ansible Vault works in the editor without ansible-vault. Everything runs inside the IDE. No telemetry and no network calls from the plugin itself. Error reports about this plugin go through the IDE to JetBrains Marketplace, from the error dialog or automatically where the IDE's automatic error reporting is on (on by default in IntelliJ IDEA 2026.3.2 until you turn it off).</p>
+        <p>Nine free safety checks for Ansible YAML, with no ansible-lint or ansible-core binary required. Pro adds quick fixes for six of the nine, a project safety report, a baseline and the ansible-core 2.20 migration check. Ansible Vault works in the editor without ansible-vault. Everything runs inside the IDE. No telemetry and no network calls from the plugin itself. Error reports about this plugin go through the IDE to JetBrains Marketplace, from the error dialog or automatically where the IDE's automatic error reporting is on (on by default in IntelliJ IDEA 2026.3.2 until you turn it off).</p>
         <p><b>Free</b></p>
         <ul>
           <li><b>Ansible Vault in the editor:</b> encrypt a selection as an Ansible Vault block (1.1/AES256, or 1.2 with a vault ID), or decrypt one, from the editor's context menu. The password is asked twice to encrypt and read the way ansible-vault reads it, and it is never saved or cached.</li>

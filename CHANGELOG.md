@@ -6,7 +6,7 @@
 
 ### Added
 
-- **Quick fixes for five of the safety checks (Pro).** From a warning's
+- **Quick fixes for six of the nine safety checks (Pro).** From a warning's
   quick-fix menu (Alt+Enter), a fix adds `no_log: true` to a task that
   passes a password or loads a vault file, sets `validate_certs: true`,
   quotes a decimal mode as the octal it looks like (`mode: 755` becomes

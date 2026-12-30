@@ -64,6 +64,54 @@ class ReadmeFeatureTiersTest {
         ).forEach { assertTrue("the Pro section doesn't name $it", pro.contains(it)) }
     }
 
+    /** Finding kinds the annotator reports: the string kinds of every detector it calls. */
+    private fun checkedKinds(): Set<String> {
+        val annotator = File("$MAIN/security/AnsibleSecurityAnnotator.kt").readText()
+        val detectors = Regex("""(\w+Detector)\.check\(""").findAll(annotator).map { it.groupValues[1] }.toSet()
+        assertEquals("the annotator calls nine detectors, found $detectors", 9, detectors.size)
+        return detectors.flatMap { name ->
+            val kinds = KIND.findAll(File("$MAIN/security/$name.kt").readText()).map { it.groupValues[1] }.toSet() - "UNUSED_PARAMETER"
+            assertEquals("$name reports one kind, found $kinds", 1, kinds.size)
+            kinds
+        }.toSet()
+    }
+
+    /** Finding kinds with a quick fix: the kinds [dev.gaphunter.ansiblecompanion.fixes.SafetyFixPlanner.plan] handles, plus the mode choices. */
+    private fun fixedKinds(): Set<String> {
+        val planner = File("$MAIN/fixes/SafetyFixPlanner.kt").readText()
+        val plan = planner.substringAfter("fun plan(", "").substringBefore("else -> null", "")
+        assertTrue("SafetyFixPlanner.plan is not where this test reads it", plan.isNotEmpty())
+        val choices = Regex("""const val RISKY_FILE_PERMISSIONS = "([A-Z_]+)"""").find(planner)?.groupValues?.get(1)
+        assertNotNull("SafetyFixPlanner no longer offers mode choices", choices)
+        return KIND.findAll(plan).map { it.groupValues[1] }.toSet() + choices!!
+    }
+
+    @Test
+    fun `the public texts give the number of checks with a quick fix that the code has`() {
+        val checked = checkedKinds()
+        val fixed = fixedKinds()
+        assertTrue("a fixed kind no check reports: ${fixed - checked}", checked.containsAll(fixed))
+        val phrase = "${NUMBER_WORDS[fixed.size]} of the ${NUMBER_WORDS[checked.size]}"
+        val intro = readme.substringBefore("\n## ")
+        val changelog = File("CHANGELOG.md").readText().replace("\r\n", "\n")
+        val unreleased = section(changelog, "## [Unreleased]")
+        assertNotNull("CHANGELOG.md has no [Unreleased] section", unreleased)
+        val description = xml.substringAfter("<description>", "").substringBefore("</description>", "")
+        mapOf(
+            "the README opening" to intro,
+            "the README free section" to section(readme, FREE_CHECKS)!!,
+            "the plugin.xml description" to description,
+            "the [Unreleased] changelog" to unreleased!!,
+        ).forEach { (where, text) ->
+            assertTrue("$where doesn't say quick fixes for '$phrase'", Regex("""quick fixes[^.]*\b${Regex.escape(phrase)}\b""", RegexOption.IGNORE_CASE).containsMatchIn(text.replace('\n', ' ')))
+        }
+        listOf("quick fixes for them", "quick fixes\nfor them", "five of the safety checks").forEach {
+            assertFalse("the README says '$it'", readme.contains(it))
+            assertFalse("plugin.xml says '$it'", xml.contains(it))
+            assertFalse("CHANGELOG.md says '$it'", changelog.contains(it))
+        }
+    }
+
     @Test
     fun `a section ends at the next heading of its level or above, not at a deeper one`() {
         val text = "# T\n\n## A\n\none\n\n### A.1\n\ntwo\n\n## B\n\nthree\n"
@@ -77,5 +125,8 @@ class ReadmeFeatureTiersTest {
     private companion object {
         const val FREE_CHECKS = "### Safety checks (free)"
         const val PRO = "## Ansible Companion Pro"
+        const val MAIN = "src/main/kotlin/dev/gaphunter/ansiblecompanion"
+        val KIND = Regex(""""([A-Z][A-Z0-9_]{4,})"""")
+        val NUMBER_WORDS = listOf("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve")
     }
 }
