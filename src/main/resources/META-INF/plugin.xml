@@ -96,5 +96,6 @@
                          level="WEAK WARNING"
                          implementationClass="dev.gaphunter.ansiblecompanion.migration.AnsibleLegacyFactVariableInspection"/>
         <postStartupActivity implementation="dev.gaphunter.ansiblecompanion.licensing.FirstSeenStartupActivity"/>
+        <errorHandler implementation="com.intellij.diagnostic.JetBrainsMarketplaceErrorReportSubmitter"/>
     </extensions>
 </idea-plugin>

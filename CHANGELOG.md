@@ -38,6 +38,11 @@
   message that names what is wrong. The editor still shows every finding.
   Without a license the action is marked "(Pro)" and opens the license
   dialog.
+- **Error reports reach me.** When the IDE shows an error or a freeze that
+  comes from this plugin, its error dialog can send it to JetBrains
+  Marketplace, where I read it to fix the plugin. The IDE builds and sends
+  the report; the plugin itself still makes no network calls. PRIVACY.md now
+  lists what the report carries, and that it carries no JetBrains Account.
 
 ### Changed
 
