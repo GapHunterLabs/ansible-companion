@@ -10,7 +10,8 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiElementVisitor
-import dev.gaphunter.ansiblecompanion.detection.AnsibleFileDetector
+import dev.gaphunter.ansiblecompanion.detection.AnsiblePsiFiles
+import dev.gaphunter.ansiblecompanion.licensing.MigrationProNotice
 import dev.gaphunter.ansiblecompanion.licensing.ProGate
 import org.jetbrains.yaml.psi.YAMLKeyValue
 import org.jetbrains.yaml.psi.YAMLQuotedText
@@ -25,6 +26,8 @@ import org.jetbrains.yaml.psi.YAMLSequenceItem
  * quick fix, so a playbook can be migrated in a few keystrokes before the
  * default flips. Ansible Companion Pro since 2026.6.0; an installation that
  * had it before keeps it (see [dev.gaphunter.ansiblecompanion.licensing.LegacyFreeFeatures]).
+ * Without either, the editor shows nothing and [MigrationProNotice] says once
+ * per project and version that the check exists.
  *
  * An inspection rather than an annotator so it can be turned off, have its
  * severity changed, or be suppressed like any other, and so "fix all in file"
@@ -32,9 +35,24 @@ import org.jetbrains.yaml.psi.YAMLSequenceItem
  */
 class AnsibleLegacyFactVariableInspection : LocalInspectionTool() {
 
-    override fun buildVisitor(holder: ProblemsHolder, isOnTheFly: Boolean): PsiElementVisitor =
+    override fun buildVisitor(holder: ProblemsHolder, isOnTheFly: Boolean): PsiElementVisitor {
         // Asked once per highlighting pass of a file, not once per scalar.
-        if (!ProGate.allowsMovedFeatures()) PsiElementVisitor.EMPTY_VISITOR else object : PsiElementVisitor() {
+        if (ProGate.allowsMovedFeatures()) return reportingVisitor(holder)
+        // Without a license nothing shows in the editor. In the editor only, and until this project has had it for
+        // this version, the first deprecated variable found shows one notice instead.
+        val project = holder.project
+        if (!isOnTheFly || MigrationProNotice.alreadyShown(project)) return PsiElementVisitor.EMPTY_VISITOR
+        return object : PsiElementVisitor() {
+            override fun visitElement(element: PsiElement) {
+                if (element !is YAMLScalar) return
+                val hit = hitsIn(element).firstOrNull() ?: return
+                MigrationProNotice.showOnce(project, hit.variable)
+            }
+        }
+    }
+
+    private fun reportingVisitor(holder: ProblemsHolder): PsiElementVisitor =
+        object : PsiElementVisitor() {
             override fun visitElement(element: PsiElement) {
                 if (element !is YAMLScalar) return
                 for (hit in hitsIn(element)) {
@@ -79,11 +97,7 @@ class AnsibleLegacyFactVariableInspection : LocalInspectionTool() {
             if (!raw.contains("ansible_")) return emptyList()
             val file = scalar.containingFile ?: return emptyList()
             val virtualFile = file.virtualFile ?: file.originalFile.virtualFile ?: return emptyList()
-            if (!AnsibleFileDetector.pathAloneSignalsAnsible(virtualFile.path) &&
-                !AnsibleFileDetector.looksLikeAnsible(virtualFile.path, file.text)
-            ) {
-                return emptyList()
-            }
+            if (!AnsiblePsiFiles.isAnsible(file, virtualFile)) return emptyList()
             val quoted = scalar is YAMLQuotedText && raw.length >= 2
             val inner = if (quoted) raw.substring(1, raw.length - 1) else raw
             val shift = if (quoted) 1 else 0

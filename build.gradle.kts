@@ -23,6 +23,16 @@ dependencies {
     }
 }
 
+// The plugin reads its own version from this resource (see MigrationProNotice) instead of asking the platform: the
+// plugin lookups differ across the IDE versions it supports. Only that one file is expanded.
+tasks.processResources {
+    val pluginVersion = project.version.toString()
+    inputs.property("pluginVersion", pluginVersion)
+    filesMatching("dev/gaphunter/ansiblecompanion/plugin-version.properties") {
+        expand(mapOf("version" to pluginVersion))
+    }
+}
+
 // Precision run on a real corpus (see AnsibleCorpusPrecisionTest): only when -Pansible.corpus=<dir> is given.
 tasks.withType<Test>().configureEach {
     listOf("ansible.corpus", "ansible.corpus.report").forEach { key ->

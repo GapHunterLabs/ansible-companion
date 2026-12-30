@@ -8,6 +8,7 @@ import com.intellij.openapi.editor.colors.TextAttributesKey
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiElement
 import dev.gaphunter.ansiblecompanion.detection.AnsibleFileDetector
+import dev.gaphunter.ansiblecompanion.detection.AnsiblePsiFiles
 import dev.gaphunter.ansiblecompanion.licensing.LicenseCache
 
 /**
@@ -46,18 +47,15 @@ object AnsibleHighlighting {
 class JinjaHighlightingAnnotator : Annotator {
     override fun annotate(element: PsiElement, holder: AnnotationHolder) {
         if (element.firstChild != null) return
+        // Pro: without a license nothing below runs, not even the file check.
+        if (!LicenseCache.isLicensedNow()) return
         val file = element.containingFile ?: return
         val virtualFile = file.virtualFile ?: return
         // Same reasoning as AnsibleModuleCompletionContributor: don't trust
         // file.fileType == AnsibleYamlFileType, it can lag behind
         // AnsibleFileTypeOverrider's result for the lifetime of an
         // already-open PSI file. Re-run the same detector directly instead.
-        if (!AnsibleFileDetector.pathAloneSignalsAnsible(virtualFile.path) &&
-            !AnsibleFileDetector.looksLikeAnsible(virtualFile.path, file.text)
-        ) {
-            return
-        }
-        if (!LicenseCache.isLicensedNow()) return
+        if (!AnsiblePsiFiles.isAnsible(file, virtualFile)) return
 
         val elementStart = element.textRange.startOffset
         val scan = JinjaExpressionDetector.scan(element.text)
