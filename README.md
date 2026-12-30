@@ -7,10 +7,12 @@ migration check. It also encrypts and decrypts Ansible Vault (1.1/AES256,
 and 1.2 with a vault ID) directly in the editor, without depending on
 `ansible-vault` being installed.
 
-![Ansible Companion: Ansible Vault in the editor, ansible-core 2.20 migration, and ansible-lint's safety checks without the binary](docs/media/hero.gif)
+![Ansible Companion: free safety checks for Ansible YAML, Pro quick fixes, and the ansible-core 2.20 migration](docs/media/hero.gif)
 
 Each feature on its own:
 [Safety checks](docs/media/02-safety-checks.gif) ·
+[Quick fixes (Pro)](docs/media/04-quick-fixes.gif) ·
+[Safety report and baseline (Pro)](docs/media/05-report-baseline.gif) ·
 [ansible-core 2.20 migration (Pro)](docs/media/01-facts-migration.gif) ·
 [Ansible Vault in the editor](docs/media/03-vault.gif)
 
