@@ -64,7 +64,7 @@ class ReviewPromptTest : BasePlatformTestCase() {
         val n = shown.single()
         val text = n.title + " " + n.content
         assertFalse(text, Regex("""\b(we|our|us)\b""", RegexOption.IGNORE_CASE).containsMatchIn(text))
-        assertFalse("long or en dash", text.contains('—') || text.contains('–'))
+        assertFalse("long or en dash", text.contains(Char(0x2014)) || text.contains(Char(0x2013)))
         assertEquals(listOf("Rate on Marketplace", "Don't ask again"), n.actions.map { it.templatePresentation.text })
         val url = ReviewPrompt::class.java.getDeclaredField("MARKETPLACE_URL").apply { isAccessible = true }.get(null) as String
         assertEquals("https://plugins.jetbrains.com/plugin/33082-ansible-companion/reviews", url)

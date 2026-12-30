@@ -7,8 +7,8 @@ import org.jetbrains.yaml.YAMLLanguage
 /**
  * Same language as YAML (same syntax, folding, PSI: reuses
  * YAMLLanguage.INSTANCE) but a distinct FileType, so LSP4IJ can map the
- * Ansible language server ONLY to these files and not to any .yml/.yaml —
- * see AnsibleFileTypeOverrider.
+ * Ansible language server ONLY to these files and not to any .yml/.yaml
+ * (see AnsibleFileTypeOverrider).
  */
 object AnsibleYamlFileType : LanguageFileType(YAMLLanguage.INSTANCE) {
     override fun getName() = "Ansible YAML"

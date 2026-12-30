@@ -9,7 +9,7 @@ import java.io.InputStream
  * install to offer FQCN-aware completion. This replaces an
  * ansible-language-server (LSP4IJ) approach that was dropped: that server
  * refuses to run outside WSL on Windows and shells out to `ansible`,
- * `ansible-lint`, `ansible-config` for exactly this kind of data — none
+ * `ansible-lint`, `ansible-config` for exactly this kind of data, none
  * of which work for this plugin's real users. This index is just data,
  * fetched once from each module's DOCUMENTATION docstring in the real
  * upstream GitHub repositories and bundled as a plugin resource, so it

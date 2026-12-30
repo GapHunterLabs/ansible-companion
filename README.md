@@ -1,14 +1,17 @@
 # Ansible Companion
 
-IntelliJ/PyCharm plugin. **Encrypt and decrypt Ansible Vault (1.1/AES256,
-and 1.2 with a vault ID) directly in the editor**, without depending on
+IntelliJ/PyCharm plugin. **Nine safety checks for Ansible YAML, free, with
+no `ansible-lint` or `ansible-core` binary required.** Pro adds quick fixes
+for them, a project safety report, a baseline and the ansible-core 2.20
+migration check. It also encrypts and decrypts Ansible Vault (1.1/AES256,
+and 1.2 with a vault ID) directly in the editor, without depending on
 `ansible-vault` being installed.
 
 ![Ansible Companion: Ansible Vault in the editor, ansible-core 2.20 migration, and ansible-lint's safety checks without the binary](docs/media/hero.gif)
 
 Each feature on its own:
+[Safety checks](docs/media/02-safety-checks.gif) ·
 [ansible-core 2.20 migration (Pro)](docs/media/01-facts-migration.gif) ·
-[Safety checks (Pro)](docs/media/02-safety-checks.gif) ·
 [Ansible Vault in the editor](docs/media/03-vault.gif)
 
 ## Why it exists
@@ -52,6 +55,93 @@ Both show in YAML and plain text files. The password is read the way
 `ansible-vault` reads it: spaces, tabs and line breaks at either end are
 dropped. It is never saved or cached between uses.
 
+### Safety checks (free)
+
+Nine checks, static, with no `ansible-lint`/`ansible-core` binary required
+(they work natively on Windows). They warn in the editor without a
+license; the quick fixes for them are Pro.
+
+Package, checkout and content safety:
+- A package manager task (`apt`, `dnf`, `yum`, `package`, `pip`, `npm`,
+  ...) with `state: latest`: it upgrades on every run, so the play's
+  result depends on when it runs. Allowed with `update_only: true`
+  (dnf/yum) or `only_upgrade: true` (apt).
+- A `git` task with `version: HEAD` (or `hg` with `revision: tip`):
+  two runs can deploy different code; pin a tag or a commit.
+- `copy` with a dict or list as `content`: written out through an
+  undocumented implicit conversion; convert it explicitly
+  (`content: "{{ value | to_json }}"`).
+
+Secret exposure:
+- A task sets a password-shaped argument (`user.password`,
+  `mysql_user.password`, `uri.password`, etc.) without `no_log`:
+  the value can end up in console/CI logs (CVE-2021-20191).
+- A `login_password` taken from the loop item
+  (`login_password: "{{ item.password }}"` on a task with `loop:` or
+  `with_*`) without `no_log`: the database modules hide their own
+  `login_password`, but Ansible prints every loop item, in full with
+  `-v`.
+- `include_vars` loads a file whose name looks vault/secret-shaped
+  (contains `vault` or `secret`) without `no_log`, including the
+  free-form style `include_vars: secrets/prod.vault.yml`
+  (CVE-2024-8775).
+- `validate_certs` turned off on a task (`false`, `no`, `off`, `0`...).
+
+File and shell hygiene:
+- A module that creates a file or directory (`copy`, `template`,
+  `file` with `state: directory`/`touch`, `get_url`, `assemble`,
+  `archive`, and `lineinfile`/`blockinfile`/`ini_file`/`htpasswd`
+  when they'll create the file) without an explicit `mode`: the
+  result depends on the remote host's umask. Not flagged for
+  `state: absent`/`link`/`hard`, `recurse`, or `file` with its
+  default state (which only modifies an existing path).
+- An unquoted `mode: 755`: YAML reads it as the decimal number 755,
+  which sets permissions 01363, not 0755. Only reported when the
+  resulting permissions are actually nonsensical (`mode: 420` is
+  exactly 0644 and isn't flagged); quoted and leading-zero values
+  never are.
+- A `shell` pipeline without `set -o pipefail`: if any command
+  before the last one fails, the task still reports success. `||`,
+  Jinja filters (`{{ x | default('y') }}`), a `|` inside quotes
+  (`grep -E 'a|b'`) and one in a shell comment aren't treated as
+  pipes; `command` tasks and tasks with `ignore_errors` aren't
+  checked.
+
+The checks read the tasks of a role, the tasks of a play, and any task
+file a playbook includes, wherever that file sits.
+`no_log` set on an enclosing `block:`/`rescue:`/`always:` protects
+the tasks inside it, same as real Ansible. Arguments given through a
+task's `args:` or in the old `key=value` style (`git: repo=x
+version=HEAD`) are read too, and booleans are read with every
+spelling Ansible accepts (`yes`, `on`, `1`, `true`...). Known
+limitations, by design: the vault/secret check is a filename
+heuristic (a differently-named vault file won't be flagged),
+inheritance is only resolved within the same file (a play-level or
+role-level `no_log` won't be picked up), the file permissions
+check skips tasks written in the `key=value` style, and a
+`login_password` that does more than read the loop item
+(`item.a if x else item.b`) isn't followed.
+
+Where each check comes from (this isn't a reimplementation of
+`ansible-lint`):
+- `no_log` + password → `ansible-lint`'s `no-log-password` (opt-in,
+  tagged `security`).
+- File permissions, unquoted octal mode, shell pipefail →
+  `ansible-lint`'s `risky-file-permissions`, `risky-octal`, and
+  `risky-shell-pipe`, from its `safety` profile. Each is a bit
+  narrower than upstream, always in the direction of fewer false
+  alarms.
+- `state: latest` on a package manager task, `version: HEAD` on a
+  `git` task (or `revision: tip` on `hg`), and a dict or list as
+  `copy`'s `content` → `ansible-lint`'s `package-latest`, `latest`
+  and `avoid-implicit[copy-content]`, which complete its `safety`
+  profile. `state: latest` is fine with `update_only: true` (dnf/yum)
+  or `only_upgrade: true` (apt); only an explicit `HEAD`/`tip` is
+  reported, not an omitted version.
+- Vault-shaped `include_vars` → backed by CVE-2024-8775; there's no
+  `ansible-lint` equivalent.
+- `validate_certs` → this plugin's own addition.
+
 ### Migrating to ansible-core 2.20 (Pro)
 
 Part of Ansible Companion Pro since version 2026.6.0. It was free before:
@@ -80,6 +170,30 @@ turned off or given another severity.
 
 ## Ansible Companion Pro
 
+- **Quick fixes for the safety checks**: from a warning's quick-fix menu
+  (Alt+Enter), add `no_log: true` to a task that passes a password or
+  loads a vault file, set `validate_certs: true`, quote a decimal mode as
+  the octal it looks like (`mode: 755` becomes `mode: "0755"`), or replace
+  `state: latest` with `state: present`. A file created without a mode
+  offers two to pick from, `"0644"` (everyone can read) or `"0600"` (owner
+  only), and `"0755"` or `"0700"` for a directory.
+  **Fix all safety findings in this file** applies every fix at once except
+  the mode, which stays your choice. Where a fix would have to guess, such
+  as a templated `no_log`, a mode with an 8 or a 9, or a quoted `key=value`
+  line, none is offered and the warning stays.
+- **Project safety report**: **Tools | Ansible Safety Report** exports every
+  safety finding of the project to one file, as Markdown to read or attach
+  to a review, or as a SARIF 2.1.0 log for code scanning tools. Each
+  finding comes with its file, its line and the message the editor shows.
+  The report covers the Ansible files under the project folder and leaves
+  out excluded folders.
+- **Safety baseline**: in the same menu,
+  **Save Findings as Baseline** writes the findings the project has today
+  to `.gaphunter-ansible-baseline.json` in the project folder, to commit
+  with the playbooks. The report then lists only new findings. A finding
+  is matched by its file, its check, its module and its task name, so it
+  stays accepted when lines above it move. The file holds no line and no
+  value from a task, and the editor still shows every finding.
 - FQCN-aware completion: `ansible.builtin.*` (71 modules, as of
   ansible-core 2.22.1), `community.general.*` (566 modules), and
   `ansible.posix.*` (14 modules), 651 total. A builtin module that
@@ -91,92 +205,9 @@ turned off or given another severity.
   as a plain name or as `- role: name`, or the `name:` of `include_role`/
   `import_role`, short or fully qualified) to that role's
   `tasks/main.yml`.
-- **Security hygiene checks**: static, no `ansible-lint`/`ansible-core`
-  binary required (works natively on Windows).
 
-  Package, checkout and content safety:
-  - A package manager task (`apt`, `dnf`, `yum`, `package`, `pip`, `npm`,
-    ...) with `state: latest`: it upgrades on every run, so the play's
-    result depends on when it runs. Allowed with `update_only: true`
-    (dnf/yum) or `only_upgrade: true` (apt).
-  - A `git` task with `version: HEAD` (or `hg` with `revision: tip`):
-    two runs can deploy different code; pin a tag or a commit.
-  - `copy` with a dict or list as `content`: written out through an
-    undocumented implicit conversion; convert it explicitly
-    (`content: "{{ value | to_json }}"`).
-
-  Secret exposure:
-  - A task sets a password-shaped argument (`user.password`,
-    `mysql_user.password`, `uri.password`, etc.) without `no_log`:
-    the value can end up in console/CI logs (CVE-2021-20191).
-  - A `login_password` taken from the loop item
-    (`login_password: "{{ item.password }}"` on a task with `loop:` or
-    `with_*`) without `no_log`: the database modules hide their own
-    `login_password`, but Ansible prints every loop item, in full with
-    `-v`.
-  - `include_vars` loads a file whose name looks vault/secret-shaped
-    (contains `vault` or `secret`) without `no_log`, including the
-    free-form style `include_vars: secrets/prod.vault.yml`
-    (CVE-2024-8775).
-  - `validate_certs` turned off on a task (`false`, `no`, `off`, `0`...).
-
-  File and shell hygiene:
-  - A module that creates a file or directory (`copy`, `template`,
-    `file` with `state: directory`/`touch`, `get_url`, `assemble`,
-    `archive`, and `lineinfile`/`blockinfile`/`ini_file`/`htpasswd`
-    when they'll create the file) without an explicit `mode`: the
-    result depends on the remote host's umask. Not flagged for
-    `state: absent`/`link`/`hard`, `recurse`, or `file` with its
-    default state (which only modifies an existing path).
-  - An unquoted `mode: 755`: YAML reads it as the decimal number 755,
-    which sets permissions 01363, not 0755. Only reported when the
-    resulting permissions are actually nonsensical (`mode: 420` is
-    exactly 0644 and isn't flagged); quoted and leading-zero values
-    never are.
-  - A `shell` pipeline without `set -o pipefail`: if any command
-    before the last one fails, the task still reports success. `||`,
-    Jinja filters (`{{ x | default('y') }}`), a `|` inside quotes
-    (`grep -E 'a|b'`) and one in a shell comment aren't treated as
-    pipes; `command` tasks and tasks with `ignore_errors` aren't
-    checked.
-
-  The checks read the tasks of a role, the tasks of a play, and any task
-  file a playbook includes, wherever that file sits.
-  `no_log` set on an enclosing `block:`/`rescue:`/`always:` protects
-  the tasks inside it, same as real Ansible. Arguments given through a
-  task's `args:` or in the old `key=value` style (`git: repo=x
-  version=HEAD`) are read too, and booleans are read with every
-  spelling Ansible accepts (`yes`, `on`, `1`, `true`...). Known
-  limitations, by design: the vault/secret check is a filename
-  heuristic (a differently-named vault file won't be flagged),
-  inheritance is only resolved within the same file (a play-level or
-  role-level `no_log` won't be picked up), the file permissions
-  check skips tasks written in the `key=value` style, and a
-  `login_password` that does more than read the loop item
-  (`item.a if x else item.b`) isn't followed.
-
-  Where each check comes from (this isn't a reimplementation of
-  `ansible-lint`):
-  - `no_log` + password → `ansible-lint`'s `no-log-password` (opt-in,
-    tagged `security`).
-  - File permissions, unquoted octal mode, shell pipefail →
-    `ansible-lint`'s `risky-file-permissions`, `risky-octal`, and
-    `risky-shell-pipe`, from its `safety` profile. Each is a bit
-    narrower than upstream, always in the direction of fewer false
-    alarms.
-  - `state: latest` on a package manager task, `version: HEAD` on a
-    `git` task (or `revision: tip` on `hg`), and a dict or list as
-    `copy`'s `content` → `ansible-lint`'s `package-latest`, `latest`
-    and `avoid-implicit[copy-content]`, which complete its `safety`
-    profile. `state: latest` is fine with `update_only: true` (dnf/yum)
-    or `only_upgrade: true` (apt); only an explicit `HEAD`/`tip` is
-    reported, not an omitted version.
-  - Vault-shaped `include_vars` → backed by CVE-2024-8775; there's no
-    `ansible-lint` equivalent.
-  - `validate_certs` → this plugin's own addition.
-
-All available as an optional paid tier, together with the ansible-core
-2.20 migration check above. Vault encrypt/decrypt and the file-type
+All of it is Pro, together with the ansible-core 2.20 migration check
+above. The safety checks, Vault encrypt/decrypt and the file-type
 detection that leaves Kubernetes, Helm and Docker Compose YAML alone stay
 free. Detection reads a file's path, its name and its first lines; a
 Compose file under another name than `compose.yaml` or
