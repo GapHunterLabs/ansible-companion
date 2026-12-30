@@ -166,4 +166,33 @@ class LicenseCacheTest {
     fun `the restart outside an IDE does nothing and doesn't throw`() {
         LicenseCache.restartHighlighting()
     }
+
+    @Suppress("unused", "UNUSED_PARAMETER")
+    class BothRestarts {
+        fun restart() {}
+
+        fun restart(reason: Any) {}
+    }
+
+    @Suppress("unused")
+    class OldRestart {
+        fun restart() {}
+    }
+
+    class NoRestart
+
+    @Test
+    fun `the restart with a reason is preferred where the platform has it`() {
+        assertEquals(1, LicenseCache.restartMethodOf(BothRestarts::class.java)?.parameterCount)
+    }
+
+    @Test
+    fun `the restart without a reason is used where it is the only one`() {
+        assertEquals(0, LicenseCache.restartMethodOf(OldRestart::class.java)?.parameterCount)
+    }
+
+    @Test
+    fun `a class with no restart gives none`() {
+        assertEquals(null, LicenseCache.restartMethodOf(NoRestart::class.java))
+    }
 }

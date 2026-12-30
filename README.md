@@ -80,11 +80,12 @@ turned off or given another severity.
 
 ## Ansible Companion Pro
 
-- FQCN-aware completion: `ansible.builtin.*` (69 modules),
-  `community.general.*` (566 modules), and `ansible.posix.*` (14
-  modules), 649 total.
+- FQCN-aware completion: `ansible.builtin.*` (69 modules, as of
+  ansible-core 2.22.1), `community.general.*` (566 modules), and
+  `ansible.posix.*` (14 modules), 649 total. Modules that ansible-core
+  marks as deprecated aren't offered.
 - Jinja2 (`{{ }}`/`{% %}`/`{# #}`) syntax highlighting inside Ansible
-  YAML.
+  YAML, also for an expression that runs over several lines of one value.
 - Ctrl+Click / Ctrl+B navigation from a role reference (a `roles:` entry,
   as a plain name or as `- role: name`, or the `name:` of `include_role`/
   `import_role`, short or fully qualified) to that role's

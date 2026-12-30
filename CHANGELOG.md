@@ -61,6 +61,12 @@
 - **The Vault actions show only where they can work.** Both show in YAML
   and plain text files, not in source files of another language, and
   Decrypt shows only when the selection touches a vault.
+- **Module completion follows ansible-core 2.22.1, the current stable
+  release.** `ansible.builtin.mount_facts` and `ansible.builtin.systemd`
+  (the name most playbooks use for `systemd_service`) are offered.
+  `apt_key` and `apt_repository`, which ansible-core 2.22 deprecates in
+  favour of `deb822_repository`, no longer are. The descriptions of `meta`
+  and `replace`, which were cut short, now read in full.
 
 ### Fixed
 
@@ -72,7 +78,21 @@
   that ansible-vault can't open it, so it can be encrypted again. A
   password with a character that has no UTF-8 form is refused, where it
   used to be encrypted with a `?` in its place.
-
+- **A license shows as soon as the IDE confirms it.** While the IDE starts,
+  its license service may not answer yet, and that answer used to be kept
+  for a minute. It is no longer kept, and when the answer changes the open
+  files are highlighted again, so Jinja highlighting and the migration
+  check appear without reopening a file. A fix, a report or a baseline run
+  right after a purchase works, and the "(Pro)" marks go away at once.
+- **The license is asked at most once a minute by what runs often.**
+  Completion, the migration check and role navigation asked it on every
+  popup, every highlighting pass and every Ctrl+Click in any file. They now
+  share one answer with Jinja highlighting, and navigation asks only on a
+  role reference in YAML.
+- **A Jinja2 expression over several lines of one value is one
+  expression.** In a `|` or `>` block, or a plain value that wraps, an expression,
+  a statement or a `raw` block closed on a later line was reported as
+  unterminated on its first line. It is now highlighted as one.
 - **A long YAML file is no longer read again for every item.** Whether a
   file is Ansible was decided by copying its whole text for each YAML item
   the checks visited. It is now decided once per change to the file, and

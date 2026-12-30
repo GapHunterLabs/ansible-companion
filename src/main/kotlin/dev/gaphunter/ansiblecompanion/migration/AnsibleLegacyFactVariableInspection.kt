@@ -36,8 +36,8 @@ import org.jetbrains.yaml.psi.YAMLSequenceItem
 class AnsibleLegacyFactVariableInspection : LocalInspectionTool() {
 
     override fun buildVisitor(holder: ProblemsHolder, isOnTheFly: Boolean): PsiElementVisitor {
-        // Asked once per highlighting pass of a file, not once per scalar.
-        if (ProGate.allowsMovedFeatures()) return reportingVisitor(holder)
+        // Asked once per highlighting pass of a file, not once per scalar, and the license through the shared cache.
+        if (ProGate.allowsMovedFeaturesCached()) return reportingVisitor(holder)
         // Without a license nothing shows in the editor. In the editor only, and until this project has had it for
         // this version, the first deprecated variable found shows one notice instead.
         val project = holder.project

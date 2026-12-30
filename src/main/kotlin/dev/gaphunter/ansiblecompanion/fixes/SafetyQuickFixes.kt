@@ -9,7 +9,7 @@ import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
 import com.intellij.psi.SmartPointerManager
 import com.intellij.psi.util.PsiTreeUtil
-import dev.gaphunter.ansiblecompanion.licensing.ProGate
+import dev.gaphunter.ansiblecompanion.licensing.LicenseCache
 import dev.gaphunter.ansiblecompanion.licensing.ProUpsell
 import dev.gaphunter.ansiblecompanion.security.AnsibleSecurityAnnotator
 import org.jetbrains.yaml.psi.YAMLSequenceItem
@@ -33,7 +33,7 @@ internal abstract class ProSafetyIntention(protected val menuText: String) : Int
     override fun generatePreview(project: Project, editor: Editor, file: PsiFile): IntentionPreviewInfo = IntentionPreviewInfo.EMPTY
 
     override fun invoke(project: Project, editor: Editor?, file: PsiFile?) {
-        if (!ProGate.licensed()) {
+        if (!LicenseCache.checkNow()) {
             ProUpsell.request(UPSELL)
             return
         }

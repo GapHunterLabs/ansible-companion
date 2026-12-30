@@ -14,15 +14,15 @@ import java.io.InputStream
  * upstream GitHub repositories and bundled as a plugin resource, so it
  * works identically on every OS with zero runtime dependency.
  *
- * Covers three namespaces (2026-08-16, added `community.general` and
- * `ansible.posix` alongside the original `ansible.builtin`): fetched
- * from `ansible/ansible` (stable-2.17, `lib/ansible/modules`),
- * `ansible-collections/community.general` (`main`,
- * `plugins/modules`), and `ansible-collections/ansible.posix` (`main`,
- * `plugins/modules`) respectively. Deprecated modules (a real
- * `deprecated:` block in their own `DOCUMENTATION` docstring) are
- * excluded at fetch time, same rule already applied to the original
- * builtin set.
+ * Covers three namespaces: `ansible.builtin` from `ansible/ansible` at the
+ * tag v2.22.1 (`lib/ansible/modules`, the current stable release,
+ * fetched 2026-12-29), and `community.general` and `ansible.posix` from
+ * `ansible-collections/community.general` and
+ * `ansible-collections/ansible.posix` (`main`, `plugins/modules`,
+ * fetched 2026-08-16). Deprecated modules (a real `deprecated:` block in
+ * their own `DOCUMENTATION` docstring) are excluded at fetch time. A
+ * module kept in git as a link to another (`systemd` to
+ * `systemd_service`) is an alias and gets that module's description.
  */
 data class AnsibleModule(
     val namespace: String,
