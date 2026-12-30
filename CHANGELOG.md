@@ -64,9 +64,11 @@
 - **Module completion follows ansible-core 2.22.1, the current stable
   release.** `ansible.builtin.mount_facts` and `ansible.builtin.systemd`
   (the name most playbooks use for `systemd_service`) are offered.
-  `apt_key` and `apt_repository`, which ansible-core 2.22 deprecates in
-  favour of `deb822_repository`, no longer are. The descriptions of `meta`
-  and `replace`, which were cut short, now read in full.
+  `apt_key` and `apt_repository`, which ansible-core 2.22 deprecates and
+  2.25 removes, are still offered for projects on an older Ansible, struck
+  through and with a note that names `deb822_repository` instead. The
+  descriptions of `meta` and `replace`, which were cut short, now read in
+  full.
 
 ### Fixed
 

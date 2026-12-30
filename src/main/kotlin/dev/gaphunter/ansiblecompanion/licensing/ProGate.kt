@@ -3,9 +3,11 @@ package dev.gaphunter.ansiblecompanion.licensing
 import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.project.ProjectManager
 import dev.gaphunter.ansiblecompanion.completion.CheckLicense
+import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 
 /**
@@ -144,20 +146,42 @@ object LicenseCache {
         runCatching { type.getMethod("restart", Any::class.java) }.getOrNull()
             ?: runCatching { type.getMethod("restart") }.getOrNull()
 
-    /** Restarts highlighting in every open project, later on the UI thread. Outside an IDE it does nothing. */
-    internal fun restartHighlighting() {
+    /**
+     * Restarts highlighting in every open project, later on the UI thread. Outside an IDE, or with no restart method
+     * ([method] `null`), it does nothing: the answer is already stored and highlighting catches up on its next pass.
+     */
+    internal fun restartHighlighting(method: Method? = restartMethod) {
         val app = ApplicationManager.getApplication() ?: return
-        val method = restartMethod ?: return
+        if (method == null) return
         app.invokeLater(
             {
                 val projects = ProjectManager.getInstanceIfCreated()?.openProjects ?: return@invokeLater
                 for (project in projects) {
-                    if (project.isDisposed) continue
-                    val analyzer = DaemonCodeAnalyzer.getInstance(project)
-                    if (method.parameterCount == 1) method.invoke(analyzer, "Ansible Companion license changed") else method.invoke(analyzer)
+                    if (!project.isDisposed) restartOne(DaemonCodeAnalyzer.getInstance(project), method)
                 }
             },
             ModalityState.nonModal(),
         )
     }
+
+    /**
+     * Calls [method] on [analyzer]. A cancellation passes on, also when reflection wraps it; anything else (a project
+     * closed meanwhile, a method that no longer takes these arguments) is logged and the other projects still restart.
+     */
+    internal fun restartOne(analyzer: Any, method: Method) {
+        try {
+            if (method.parameterCount == 1) method.invoke(analyzer, RESTART_REASON) else method.invoke(analyzer)
+        } catch (e: InvocationTargetException) {
+            val cause = e.targetException
+            if (cause is ProcessCanceledException) throw cause
+            LOG.warn("Couldn't restart highlighting after the license changed", cause)
+        } catch (e: ProcessCanceledException) {
+            throw e
+        } catch (e: Exception) {
+            LOG.warn("Couldn't restart highlighting after the license changed", e)
+        }
+    }
+
+    private const val RESTART_REASON = "Ansible Companion license changed"
+    private val LOG = Logger.getInstance(LicenseCache::class.java)
 }

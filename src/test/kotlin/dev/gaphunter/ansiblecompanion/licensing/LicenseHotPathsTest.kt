@@ -107,6 +107,19 @@ class LicenseHotPathsTest : BasePlatformTestCase() {
         PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
     }
 
+    fun `test with no restart method nothing is scheduled and nothing throws`() {
+        open("- name: x\n  ansible.builtin.ping:\n")
+        LicenseCache.restartHighlighting(null)
+        PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+    }
+
+    fun `test a restart that fails in a project doesn't reach the IDE`() {
+        open("- name: x\n  ansible.builtin.ping:\n")
+        // A method of another class: invoking it on the real analyzer throws.
+        LicenseCache.restartHighlighting(LicenseCacheTest.OldRestart::class.java.getMethod("restart"))
+        PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+    }
+
     fun `test the restart picks the method that isn't deprecated on this platform`() {
         val method = LicenseCache.restartMethod!!
         assertFalse("$method is deprecated here", method.isAnnotationPresent(java.lang.Deprecated::class.java))

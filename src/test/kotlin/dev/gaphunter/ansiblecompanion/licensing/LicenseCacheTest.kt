@@ -195,4 +195,54 @@ class LicenseCacheTest {
     fun `a class with no restart gives none`() {
         assertEquals(null, LicenseCache.restartMethodOf(NoRestart::class.java))
     }
+
+    class CountingRestarts {
+        var plain = 0
+        val reasons = mutableListOf<Any>()
+
+        fun restart() {
+            plain++
+        }
+
+        fun restart(reason: Any) {
+            reasons += reason
+        }
+    }
+
+    class CancelledRestart {
+        val cancellation = ProcessCanceledException()
+
+        fun restart(): Unit = throw cancellation
+    }
+
+    class BrokenRestart {
+        fun restart(): Unit = throw IllegalStateException("project closed")
+    }
+
+    @Test
+    fun `restarting one project calls the method once, with a reason when it takes one`() {
+        val target = CountingRestarts()
+        LicenseCache.restartOne(target, CountingRestarts::class.java.getMethod("restart"))
+        LicenseCache.restartOne(target, CountingRestarts::class.java.getMethod("restart", Any::class.java))
+        assertEquals(1, target.plain)
+        assertEquals(1, target.reasons.size)
+        assertTrue(target.reasons.single().toString().contains("license"))
+    }
+
+    @Test
+    fun `a cancellation inside the restart passes on, unwrapped`() {
+        val target = CancelledRestart()
+        try {
+            LicenseCache.restartOne(target, CancelledRestart::class.java.getMethod("restart"))
+            fail("the cancellation was swallowed")
+        } catch (e: ProcessCanceledException) {
+            assertTrue("the cancellation the method threw, not a wrapper", e === target.cancellation)
+        }
+    }
+
+    @Test
+    fun `a restart that throws, or doesn't fit the object, is logged and doesn't throw`() {
+        LicenseCache.restartOne(BrokenRestart(), BrokenRestart::class.java.getMethod("restart"))
+        LicenseCache.restartOne(NoRestart(), OldRestart::class.java.getMethod("restart"))
+    }
 }

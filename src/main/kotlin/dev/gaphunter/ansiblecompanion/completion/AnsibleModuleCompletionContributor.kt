@@ -72,10 +72,13 @@ class AnsibleModuleCompletionContributor : CompletionContributor() {
                     }
 
                     for (module in AnsibleModuleIndex.modules) {
+                        // A deprecated module is still offered, for projects on an older Ansible, struck through and
+                        // with its note in place of its description.
                         result.addElement(
                             LookupElementBuilder.create(module.fqcn)
-                                .withTypeText(module.description, true)
-                                .withLookupString(module.shortName),
+                                .withTypeText(module.deprecation ?: module.description, true)
+                                .withLookupString(module.shortName)
+                                .withStrikeoutness(module.deprecation != null),
                         )
                     }
                 }

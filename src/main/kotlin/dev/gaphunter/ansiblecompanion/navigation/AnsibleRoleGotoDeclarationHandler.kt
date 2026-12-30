@@ -7,7 +7,6 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiManager
 import com.intellij.psi.util.PsiTreeUtil
 import dev.gaphunter.ansiblecompanion.licensing.LicenseCache
-import org.jetbrains.yaml.YAMLLanguage
 import org.jetbrains.yaml.psi.YAMLKeyValue
 import org.jetbrains.yaml.psi.YAMLScalar
 import org.jetbrains.yaml.psi.YAMLSequenceItem
@@ -49,8 +48,8 @@ class AnsibleRoleGotoDeclarationHandler(
 ) : GotoDeclarationHandler {
     override fun getGotoDeclarationTargets(sourceElement: PsiElement?, offset: Int, editor: Editor): Array<PsiElement>? {
         // The platform asks every handler for every element of every language: the license comes last, on a role
-        // reference in YAML only.
-        if (sourceElement == null || !sourceElement.language.isKindOf(YAMLLanguage.INSTANCE)) return null
+        // reference only. roleNameAt needs a YAML scalar, so an element of another language never gets that far.
+        if (sourceElement == null) return null
         val roleName = roleNameAt(sourceElement) ?: return null
         if (!isLicensed()) return null
 

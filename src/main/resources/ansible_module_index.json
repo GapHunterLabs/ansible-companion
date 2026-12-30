@@ -1,6 +1,8 @@
 {
   "ansible.builtin.add_host": "Add a host (and alternatively a group) to the ansible-playbook in-memory inventory",
   "ansible.builtin.apt": "Manages apt-packages",
+  "ansible.builtin.apt_key": "Add or remove an apt key",
+  "ansible.builtin.apt_repository": "Add and remove APT repositories",
   "ansible.builtin.assemble": "Assemble configuration files from fragments",
   "ansible.builtin.assert": "Asserts given expressions are true",
   "ansible.builtin.async_status": "Obtain status of asynchronous task",
