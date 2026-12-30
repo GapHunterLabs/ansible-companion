@@ -190,6 +190,22 @@ class ExportSafetyReportActionTest : BasePlatformTestCase() {
         assertEquals(emptyList<Path>(), out.listDirectoryEntries())
     }
 
+    fun `test a report exported right after a purchase is written, and the menu sees the license at once`() {
+        myFixture.addFileToProject("roles/web/tasks/main.yml", ROLE_TASKS)
+        var bought = false
+        var calls = 0
+        withLicense { calls++; bought }
+        val action = ExportMarkdownSafetyReportAction()
+        assertEquals("Export as Markdown... (Pro)", menuText(action))
+        bought = true
+        perform(action)
+        assertEquals(emptyList<String>(), upsells)
+        assertTrue(out.resolve("ansible-safety-report.md").toFile().isFile)
+        val asked = calls
+        assertEquals("Export as Markdown...", menuText(action))
+        assertEquals("the menu didn't ask again", asked, calls)
+    }
+
     fun `test closing the save dialog without a choice writes nothing`() {
         myFixture.addFileToProject("roles/web/tasks/main.yml", ROLE_TASKS)
         ReportExport.chooseDestination = { _, _, _ -> null }

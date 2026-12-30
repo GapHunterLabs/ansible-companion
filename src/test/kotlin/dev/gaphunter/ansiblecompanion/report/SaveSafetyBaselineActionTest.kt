@@ -114,6 +114,23 @@ class SaveSafetyBaselineActionTest : BasePlatformTestCase() {
         assertEquals(emptyList<String>(), upsells)
     }
 
+    fun `test a baseline saved right after a purchase is written, and the menu sees the license at once`() {
+        myFixture.addFileToProject("roles/web/tasks/main.yml", ROLE_TASKS)
+        var bought = false
+        var calls = 0
+        ProGate.licenseCheck = { calls++; bought }
+        LicenseCache.reset()
+        val action = SaveSafetyBaselineAction()
+        assertTrue(menuText(action).endsWith("(Pro)"))
+        bought = true
+        perform(action)
+        assertEquals(emptyList<String>(), upsells)
+        assertEquals(SafetyBaseline.render(scanFindings()), baselineText())
+        val asked = calls
+        assertFalse(menuText(action).endsWith("(Pro)"))
+        assertEquals("the menu didn't ask again", asked, calls)
+    }
+
     fun `test a project with nothing to report saves an empty baseline`() {
         myFixture.addFileToProject("roles/web/tasks/clean.yml", ReportFixtures.CLEAN_TASKS)
         perform(SaveSafetyBaselineAction())

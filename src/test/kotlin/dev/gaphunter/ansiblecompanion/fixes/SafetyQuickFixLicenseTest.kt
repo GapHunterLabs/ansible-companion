@@ -51,6 +51,24 @@ class SafetyQuickFixLicenseTest : SafetyFixTestBase() {
         assertEquals(listOf("Add no_log: true", FIX_ALL), safetyFixes())
     }
 
+    fun `test a fix run right after a purchase works, and the editor sees the license at once`() {
+        var bought = false
+        var calls = 0
+        withLicense { calls++; bought }
+        val before = testData("nolog_user.before.yml")
+        open("nolog_user.yml", before)
+        caretOn("ansible.builtin.user")
+        assertFalse(LicenseCache.isLicensedNow())
+        val fix = myFixture.availableIntentions.first { it.text == "Add no_log: true (Pro)" }
+        bought = true
+        myFixture.launchAction(fix)
+        assertFalse("the fix changed the file", before == text)
+        assertEquals(emptyList<String>(), upsellRequests)
+        val asked = calls
+        assertTrue("the menu loses its Pro mark without waiting a minute", LicenseCache.isLicensedNow())
+        assertEquals("and without asking again", asked, calls)
+    }
+
     fun `test the license is asked again when the fix runs, not only when the menu is built`() {
         val before = testData("nolog_user.before.yml")
         open("nolog_user.yml", before)

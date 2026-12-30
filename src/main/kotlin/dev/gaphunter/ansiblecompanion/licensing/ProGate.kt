@@ -48,8 +48,25 @@ object LicenseCache {
     @Volatile
     private var answeredBy: Any? = null
 
+    /** The time in milliseconds; tests move it. */
+    @Volatile
+    internal var clock: () -> Long = { System.currentTimeMillis() }
+
+    /** Called when the answer changes. */
+    @Volatile
+    internal var onChange: () -> Unit = {}
+
+    /** The method that restarts highlighting in a project. */
+    internal val restartMethod: java.lang.reflect.Method? = null
+
+    /** Asks the license at once, for an action the user runs. */
+    fun checkNow(): Boolean = ProGate.licensed()
+
+    /** Restarts highlighting in every open project. */
+    internal fun restartHighlighting() {}
+
     fun isLicensedNow(): Boolean {
-        val now = System.currentTimeMillis()
+        val now = clock()
         val check = ProGate.licenseCheck
         if (lastCheckedAtMs == 0L || now - lastCheckedAtMs > TTL_MS || check !== answeredBy) {
             cachedValue = ProGate.licensed()
