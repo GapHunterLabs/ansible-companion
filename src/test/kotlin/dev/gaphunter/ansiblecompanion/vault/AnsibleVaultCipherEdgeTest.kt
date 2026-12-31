@@ -76,12 +76,12 @@ class AnsibleVaultCipherEdgeTest {
         failsCleanly("empty password", valid, "")
     }
 
-    /** Ansible writes 1.2 when a vault id is used. Not supported here: it has to say so, not crash. */
+    /** Ansible writes 1.2 when a vault id is used, with the same cipher: the block opens. AnsibleVaultFormat12Test has the rest. */
     @Test
-    fun aVaultIdBlockIsRefusedWithAClearMessage() {
+    fun aVaultIdBlockDecrypts() {
         val v12 = valid.replaceFirst("\$ANSIBLE_VAULT;1.1;AES256", "\$ANSIBLE_VAULT;1.2;AES256;dev")
         assertTrue(AnsibleVaultCipher.looksEncrypted(v12))
-        failsCleanly("1.2 with vault id", v12)
+        assertArrayEquals(AnsibleVaultCipher.decrypt(valid, password), AnsibleVaultCipher.decrypt(v12, password))
     }
 
     @Test

@@ -1,5 +1,6 @@
 package dev.gaphunter.ansiblecompanion.vault
 
+import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
@@ -18,27 +19,35 @@ class EncryptSelectionAction : AnAction() {
             return
         }
 
-        val chars = VaultPasswordPrompt.ask("Encrypt as Ansible Vault") ?: return
-        val password = String(chars)
-        chars.fill('\u0000')
-        if (password.isEmpty()) {
-            Messages.showWarningDialog("Password cannot be empty.", "Ansible Vault")
-            return
-        }
-
+        val answer = VaultPasswordPrompt.askToEncrypt("Encrypt as Ansible Vault", VaultEditorOps.rememberedVaultId(editor)) ?: return
+        val password = VaultPassword.strip(answer.password)
         try {
-            VaultEditorOps.encrypt(e.project, editor, plan, password)
+            val problem = VaultPassword.encryptProblem(answer.password, answer.confirmation, answer.vaultId)
+            if (problem != null) {
+                Messages.showWarningDialog(problem, "Ansible Vault")
+                return
+            }
+            VaultPassword.withUtf8(password) { bytes ->
+                VaultEditorOps.encrypt(e.project, editor, plan, bytes, VaultPassword.label(answer.vaultId))
+            }
         } catch (ex: VaultEditorOps.Refused) {
             Messages.showWarningDialog(ex.message ?: VaultEditorOps.FILE_CHANGED, "Ansible Vault")
             return
+        } finally {
+            password.fill(Char(0))
+            answer.password.fill(Char(0))
+            answer.confirmation.fill(Char(0))
         }
         // No exception means the encryption actually ran and the document
         // was rewritten -- a real, successful use of the plugin's core action.
         ReviewPrompt.recordHit(e.project)
     }
 
+    override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.BGT
+
     override fun update(e: AnActionEvent) {
         val editor = e.getData(CommonDataKeys.EDITOR)
-        e.presentation.isEnabledAndVisible = editor != null && editor.selectionModel.hasSelection()
+        e.presentation.isEnabledAndVisible = editor != null && editor.selectionModel.hasSelection() &&
+            VaultEditorOps.isVaultFile(editor)
     }
 }

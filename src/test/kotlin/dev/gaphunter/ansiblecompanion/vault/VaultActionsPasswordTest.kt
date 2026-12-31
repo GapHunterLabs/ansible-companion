@@ -18,12 +18,14 @@ class VaultActionsPasswordTest : BasePlatformTestCase() {
     private val messages = mutableListOf<String>()
     private var savedDialog: TestDialog? = null
     private lateinit var savedAsk: (String) -> CharArray?
+    private lateinit var savedAskToEncrypt: (String, String?) -> EncryptAnswer?
     private var savedCount: String? = null
 
     override fun setUp() {
         super.setUp()
         savedDialog = TestDialogManager.setTestDialog { message -> messages += message; Messages.OK }
         savedAsk = VaultPasswordPrompt.ask
+        savedAskToEncrypt = VaultPasswordPrompt.askToEncrypt
         savedCount = PropertiesComponent.getInstance().getValue(countKey)
         PropertiesComponent.getInstance().setValue(countKey, 0, 0)
     }
@@ -32,6 +34,7 @@ class VaultActionsPasswordTest : BasePlatformTestCase() {
         try {
             TestDialogManager.setTestDialog(savedDialog ?: TestDialog.DEFAULT)
             VaultPasswordPrompt.ask = savedAsk
+            VaultPasswordPrompt.askToEncrypt = savedAskToEncrypt
             PropertiesComponent.getInstance().setValue(countKey, savedCount)
         } finally {
             super.tearDown()
@@ -40,6 +43,7 @@ class VaultActionsPasswordTest : BasePlatformTestCase() {
 
     private fun answer(password: String?) {
         VaultPasswordPrompt.ask = { password?.toCharArray() }
+        VaultPasswordPrompt.askToEncrypt = { _, _ -> password?.let { EncryptAnswer(it.toCharArray(), it.toCharArray(), "") } }
     }
 
     private fun hits() = PropertiesComponent.getInstance().getInt(countKey, 0)
@@ -156,9 +160,11 @@ class VaultActionsPasswordTest : BasePlatformTestCase() {
         DecryptSelectionAction().actionPerformed(event())
         assertTrue(typed.all { it == '\u0000' })
         val typed2 = "right-pw".toCharArray()
-        VaultPasswordPrompt.ask = { typed2 }
+        val confirmed2 = "right-pw".toCharArray()
+        VaultPasswordPrompt.askToEncrypt = { _, _ -> EncryptAnswer(typed2, confirmed2, "") }
         myFixture.configureByText("vars.yml", "a: <selection>s3cret</selection>\n")
         EncryptSelectionAction().actionPerformed(event())
-        assertTrue(typed2.all { it == '\u0000' })
+        assertTrue(typed2.all { it.code == 0 })
+        assertTrue(confirmed2.all { it.code == 0 })
     }
 }

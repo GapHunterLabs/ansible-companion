@@ -20,7 +20,7 @@
         <p>Ansible Vault, FQCN completion and safety checks for Ansible YAML, with no ansible-vault, ansible-lint or ansible-core binary required. Everything runs inside the IDE: no network calls, no telemetry.</p>
         <p><b>Free</b></p>
         <ul>
-          <li><b>Ansible Vault in the editor:</b> encrypt a selection as an Ansible Vault 1.1/AES256 block, or decrypt one, from the editor's context menu. The password is never saved or cached.</li>
+          <li><b>Ansible Vault in the editor:</b> encrypt a selection as an Ansible Vault block (1.1/AES256, or 1.2 with a vault ID), or decrypt one, from the editor's context menu. The password is asked twice to encrypt and read the way ansible-vault reads it, and it is never saved or cached.</li>
           <li><b>Ansible-only file detection:</b> playbooks and role files are recognized by path and content, so Kubernetes, Helm and Docker Compose YAML keep their own editors.</li>
           <li><b>9 safety checks</b>, evaluated statically and working natively on Windows:
             <ul>
@@ -54,11 +54,11 @@
             <action id="AnsibleCompanion.EncryptSelection"
                     class="dev.gaphunter.ansiblecompanion.vault.EncryptSelectionAction"
                     text="Encrypt Selection as Ansible Vault"
-                    description="Encrypts the selected text as an Ansible Vault 1.1/AES256 block"/>
+                    description="Encrypts the selected text as an Ansible Vault block, 1.2 when a vault ID is given"/>
             <action id="AnsibleCompanion.DecryptSelection"
                     class="dev.gaphunter.ansiblecompanion.vault.DecryptSelectionAction"
                     text="Decrypt Ansible Vault Selection"
-                    description="Decrypts a selected Ansible Vault 1.1/AES256 block"/>
+                    description="Decrypts a selected Ansible Vault 1.1 or 1.2 block"/>
             <add-to-group group-id="EditorPopupMenu" anchor="last"/>
         </group>
         <group id="AnsibleCompanion.SafetyReport" text="Ansible Safety Report" popup="true">

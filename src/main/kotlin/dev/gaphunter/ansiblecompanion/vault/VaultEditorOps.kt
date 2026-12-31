@@ -3,7 +3,12 @@ package dev.gaphunter.ansiblecompanion.vault
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.Editor
+import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.fileTypes.LanguageFileType
+import com.intellij.openapi.fileTypes.PlainTextLanguage
+import com.intellij.openapi.fileTypes.UnknownFileType
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.Key
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.PsiComment
@@ -11,6 +16,7 @@ import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
+import org.jetbrains.yaml.YAMLLanguage
 import org.jetbrains.yaml.YAMLTokenTypes
 import org.jetbrains.yaml.psi.YAMLAnchor
 import org.jetbrains.yaml.psi.YAMLBlockScalar
@@ -55,7 +61,8 @@ object VaultEditorOps {
     internal class ValueSlot(val indent: Int, val anchor: String?, val comment: String?)
 
     const val SELECT_TEXT = "Select the text you want to encrypt first."
-    const val SELECT_VAULT = "Select a !vault value, or a full block starting with \$ANSIBLE_VAULT;1.1;AES256."
+    const val SELECT_VAULT = "Select a !vault value, or a full block starting with \$ANSIBLE_VAULT;1.1;AES256 or " +
+        "\$ANSIBLE_VAULT;1.2;AES256."
     const val SELECT_ONE_VALUE = "In a YAML file, select one value (or its whole line with the key), or the whole " +
         "file. Ansible reads a vault only as a whole file or as a value tagged !vault."
     const val ALREADY_VAULT = "This value is already encrypted (!vault)."
@@ -70,12 +77,43 @@ object VaultEditorOps {
     const val FILE_CHANGED = "The file changed while the password was asked for. Select the text again."
 
     private const val VAULT_TAG = "!vault"
+    private const val VAULT_HEADER = "\$ANSIBLE_VAULT;"
+    private val LAST_VAULT_ID = Key.create<String>("dev.gaphunter.ansiblecompanion.vault.lastVaultId")
 
-    fun encryptSelection(project: Project?, editor: Editor, password: String) =
-        encrypt(project, editor, planEncrypt(project, editor), password)
+    fun encryptSelection(project: Project?, editor: Editor, password: String, vaultId: String? = null) =
+        encrypt(project, editor, planEncrypt(project, editor), password.toByteArray(Charsets.UTF_8), vaultId)
 
     fun decryptSelection(project: Project?, editor: Editor, password: String) =
-        decrypt(project, editor, planDecrypt(project, editor), password)
+        decrypt(project, editor, planDecrypt(project, editor), password.toCharArray())
+
+    /**
+     * The vault ID of the last vault decrypted in this editor's document, offered again when it is encrypted, so a 1.2
+     * value keeps its vault ID. Kept on the document only, and it is no secret: it is written in the vault's header.
+     */
+    fun rememberedVaultId(editor: Editor): String? = editor.document.getUserData(LAST_VAULT_ID)
+
+    /**
+     * The Vault actions show in a YAML file and in a plain text one (a whole file vaulted as it is, such as a key or a
+     * config file of a role's `files/`), not in the files of another language.
+     */
+    fun isVaultFile(editor: Editor): Boolean {
+        val fileType = FileDocumentManager.getInstance().getFile(editor.document)?.fileType ?: return false
+        if (fileType is LanguageFileType) {
+            val language = fileType.language
+            return language.isKindOf(YAMLLanguage.INSTANCE) || language == PlainTextLanguage.INSTANCE
+        }
+        return fileType == UnknownFileType.INSTANCE || !fileType.isBinary
+    }
+
+    /** The lines the selection touches hold a vault header or a `!vault` tag: Decrypt only shows there. */
+    fun touchesVault(editor: Editor): Boolean {
+        val document = editor.document
+        val selection = editor.selectionModel
+        val start = document.getLineStartOffset(document.getLineNumber(selection.selectionStart))
+        val end = document.getLineEndOffset(document.getLineNumber(selection.selectionEnd))
+        val lines = document.immutableCharSequence.subSequence(start, end)
+        return lines.contains(VAULT_HEADER) || lines.contains(VAULT_TAG)
+    }
 
     fun planEncrypt(project: Project?, editor: Editor): Plan {
         val document = editor.document
@@ -115,8 +153,8 @@ object VaultEditorOps {
         return Plan(document.modificationStamp, selection.startOffset, selection.endOffset, selected, null)
     }
 
-    fun encrypt(project: Project?, editor: Editor, plan: Plan, password: String) {
-        val vault = AnsibleVaultCipher.encrypt(plan.input.toByteArray(Charsets.UTF_8), password)
+    fun encrypt(project: Project?, editor: Editor, plan: Plan, password: ByteArray, vaultId: String?) {
+        val vault = AnsibleVaultCipher.encrypt(plan.input.toByteArray(Charsets.UTF_8), password, vaultId = vaultId)
         val slot = plan.slot
         val text = if (slot == null) vault else {
             val pad = " ".repeat(slot.indent)
@@ -128,16 +166,43 @@ object VaultEditorOps {
         write(project, editor, plan, text)
     }
 
-    fun decrypt(project: Project?, editor: Editor, plan: Plan, password: String) {
+    /**
+     * Decrypts and writes the plan. Returns true when only the password as typed, with the spaces at its ends that
+     * ansible-vault drops, opened the vault.
+     */
+    fun decrypt(project: Project?, editor: Editor, plan: Plan, password: CharArray): Boolean {
         // A vault made outside the IDE from a file with Windows line breaks holds CR characters, and an IntelliJ document
         // only takes LF: inserting them as they are fails with an error whose message quotes the characters around the
         // first CR, that is, part of the secret.
-        val plaintext = StringUtil.convertLineSeparators(String(AnsibleVaultCipher.decrypt(plan.input, password), Charsets.UTF_8))
-        val slot = plan.slot
-        val text = if (slot == null) plaintext else {
-            YamlStrings.value(plaintext, slot.indent, slot.anchor, slot.comment, plan.end == editor.document.textLength)
+        val vaultId = AnsibleVaultCipher.header(plan.input).vaultId
+        val stripped = VaultPassword.strip(password)
+        var onlyWithEdgeSpaces = false
+        val decrypted = try {
+            try {
+                if (stripped.isEmpty()) throw AnsibleVaultCipher.WrongPassword()
+                VaultPassword.withUtf8(stripped) { AnsibleVaultCipher.decrypt(plan.input, it) }
+            } catch (wrong: AnsibleVaultCipher.WrongPassword) {
+                // Earlier versions encrypted with the password as it was typed, spaces included. ansible-vault strips
+                // them, so such a vault opens only with the password as typed, and the action says ansible-vault can't.
+                if (stripped.size == password.size) throw wrong
+                onlyWithEdgeSpaces = true
+                VaultPassword.withUtf8(password) { AnsibleVaultCipher.decrypt(plan.input, it) }
+            }
+        } finally {
+            stripped.fill(Char(0))
         }
-        write(project, editor, plan, text)
+        try {
+            val plaintext = StringUtil.convertLineSeparators(String(decrypted, Charsets.UTF_8))
+            val slot = plan.slot
+            val text = if (slot == null) plaintext else {
+                YamlStrings.value(plaintext, slot.indent, slot.anchor, slot.comment, plan.end == editor.document.textLength)
+            }
+            write(project, editor, plan, text)
+        } finally {
+            decrypted.fill(0)
+        }
+        editor.document.putUserData(LAST_VAULT_ID, vaultId)
+        return onlyWithEdgeSpaces
     }
 
     private fun write(project: Project?, editor: Editor, plan: Plan, text: String) {
