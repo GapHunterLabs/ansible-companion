@@ -53,7 +53,7 @@ object AnsibleTaskKeywords {
      * is never a candidate.
      */
     fun moduleKeyAmong(keys: Collection<String>): String? {
-        val candidates = keys.filter { !isReservedKeyword(it) && it !in GROUPING_CONSTRUCTS && it != MERGE_KEY }
+        val candidates = keys.distinct().filter { !isReservedKeyword(it) && it !in GROUPING_CONSTRUCTS && it != MERGE_KEY }
         return candidates.singleOrNull()
     }
 }

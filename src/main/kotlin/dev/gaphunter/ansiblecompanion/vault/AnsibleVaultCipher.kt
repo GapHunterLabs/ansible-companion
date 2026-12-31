@@ -37,7 +37,8 @@ object AnsibleVaultCipher {
     private const val DEFAULT_VAULT_ID = "default"
     private const val UNSUPPORTED = "not a supported vault: the header must be \$ANSIBLE_VAULT;1.1;AES256 or " +
         "\$ANSIBLE_VAULT;1.2;AES256;<vault id>"
-    private const val BAD_VAULT_ID = "the vault ID can't hold spaces, ';', '@' or characters outside ASCII"
+    private const val BAD_VAULT_ID =
+        "this plugin doesn't accept a vault ID with spaces, control characters, ';', '@' or characters outside ASCII"
     private const val PBKDF2_ITERATIONS = 10000
     private const val KEY_LEN = 32
     private const val IV_LEN = 16

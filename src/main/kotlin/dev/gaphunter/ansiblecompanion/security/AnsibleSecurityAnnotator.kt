@@ -91,7 +91,7 @@ class AnsibleSecurityAnnotator : Annotator {
         )
         if (findings.isEmpty()) return null
 
-        val anchor = sequenceItem.keysValues.first { it.keyText == moduleName }.key ?: return null
+        val anchor = sequenceItem.keysValues.last { it.keyText == moduleName }.key ?: return null
         return anchor to findings
     }
 

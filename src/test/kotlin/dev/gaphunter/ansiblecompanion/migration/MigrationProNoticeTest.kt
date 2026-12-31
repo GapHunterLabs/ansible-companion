@@ -3,6 +3,7 @@ package dev.gaphunter.ansiblecompanion.migration
 import com.intellij.notification.Notification
 import com.intellij.notification.Notifications
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import dev.gaphunter.ansiblecompanion.licensing.LicenseCache
 import dev.gaphunter.ansiblecompanion.licensing.MigrationProNotice
 import dev.gaphunter.ansiblecompanion.licensing.ProGate
 import java.util.Collections
@@ -25,6 +26,7 @@ class MigrationProNoticeTest : BasePlatformTestCase() {
         savedVersion = MigrationProNotice.pluginVersion
         ProGate.licenseCheck = { false }
         ProGate.legacyCheck = { false }
+        LicenseCache.reset()
         MigrationProNotice.reset(project)
         project.messageBus.connect(testRootDisposable)
             .subscribe(Notifications.TOPIC, object : Notifications {
@@ -41,6 +43,7 @@ class MigrationProNoticeTest : BasePlatformTestCase() {
             ProGate.licenseCheck = savedLicense
             ProGate.legacyCheck = savedLegacy
             MigrationProNotice.pluginVersion = savedVersion
+            LicenseCache.reset()
             MigrationProNotice.reset(project)
         } finally {
             super.tearDown()
@@ -95,6 +98,37 @@ class MigrationProNoticeTest : BasePlatformTestCase() {
     fun `test with a license the check runs and there is no notice`() {
         ProGate.licenseCheck = { true }
         assertEquals(1, highlight("roles/web/tasks/main.yml", legacy))
+        assertEquals(0, shown.size)
+    }
+
+    fun `test no notice while the license service hasn't answered yet`() {
+        ProGate.licenseCheck = { null }
+        assertEquals("nothing in the editor either", 0, highlight("roles/web/tasks/main.yml", legacy))
+        assertEquals(0, shown.size)
+    }
+
+    fun `test a license confirmed late never gets the notice`() {
+        var ready = false
+        ProGate.licenseCheck = { if (ready) true else null }
+        highlight("roles/web/tasks/main.yml", legacy)
+        ready = true
+        assertEquals("the check runs once the license is confirmed", 1, highlight("roles/db/tasks/main.yml", legacy))
+        assertEquals(0, shown.size)
+    }
+
+    fun `test the notice shows once the license service answers no`() {
+        var ready = false
+        ProGate.licenseCheck = { if (ready) false else null }
+        highlight("roles/web/tasks/main.yml", legacy)
+        assertEquals("not yet", 0, shown.size)
+        ready = true
+        highlight("roles/db/tasks/main.yml", legacy)
+        assertEquals("the wait for an answer didn't use up the one notice", 1, shown.size)
+    }
+
+    fun `test no notice when the license check fails`() {
+        ProGate.licenseCheck = { throw IllegalStateException("facade broke") }
+        assertEquals("nothing in the editor either", 0, highlight("roles/web/tasks/main.yml", legacy))
         assertEquals(0, shown.size)
     }
 

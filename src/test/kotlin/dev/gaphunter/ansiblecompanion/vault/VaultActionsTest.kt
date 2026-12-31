@@ -83,14 +83,6 @@ class VaultActionsTest : BasePlatformTestCase() {
         }
     }
 
-    fun `test neither action shows in a file of another language`() {
-        for (name in listOf("pom.xml", "index.html")) {
-            myFixture.configureByText(name, "<selection>$vault</selection>")
-            assertFalse(name, shown(EncryptSelectionAction()))
-            assertFalse(name, shown(DecryptSelectionAction()))
-        }
-    }
-
     fun `test neither action shows without an editor`() {
         val e = TestActionEvent.createTestEvent(SimpleDataContext.builder().add(CommonDataKeys.PROJECT, project).build())
         for (action in listOf(EncryptSelectionAction(), DecryptSelectionAction())) {

@@ -1,5 +1,6 @@
 package dev.gaphunter.ansiblecompanion.security
 
+import dev.gaphunter.ansiblecompanion.detection.YamlScalarText
 import org.jetbrains.yaml.psi.YAMLKeyValue
 import org.jetbrains.yaml.psi.YAMLMapping
 import org.jetbrains.yaml.psi.YAMLQuotedText
@@ -38,6 +39,8 @@ import org.jetbrains.yaml.psi.YAMLValue
  * its anchor's value, and a merge key brings in the keys the mapping doesn't write itself. The module is only ever one
  * the task writes itself. [readInFull] is false when an alias or a merge in the task, its module value or its `args:`
  * couldn't be read: a detector that warns because something is missing (a mode, no_log) says nothing then.
+ *
+ * Of a key written twice in one mapping, the last one counts, as it does for Ansible.
  */
 data class AnsibleTask(
     val moduleName: String?,
@@ -49,6 +52,8 @@ data class AnsibleTask(
     val ignoresErrors: Boolean = false,
     /** Arguments whose value is a mapping or a sequence (`content: {a: b}`), which [parameters] deliberately leaves out. */
     val nonScalarParameters: Set<String> = emptySet(),
+    /** The scalars of each argument written as a sequence (`name: [git, curl]`); [nonScalarParameters] names it too. */
+    val listParameters: Map<String, List<String>> = emptyMap(),
     /**
      * The variable that holds the loop item when the task itself loops (`loop:` or a `with_*` lookup): `item`, or the
      * name `loop_control.loop_var` gives it. Null when the task doesn't loop, and when `loop_var` isn't a plain name
@@ -57,6 +62,8 @@ data class AnsibleTask(
     val loopVariable: String? = null,
     /** False when an alias or a merge key in the task couldn't be read in full, so an argument may be missing here. */
     val readInFull: Boolean = true,
+    /** The task's `name`, also through an alias or a merge; empty when it has none, or one that isn't a scalar. */
+    val name: String = "",
 )
 
 object AnsibleTaskExtractor {
@@ -74,20 +81,24 @@ object AnsibleTaskExtractor {
         val keyValues = (sequenceItem.value as? YAMLMapping)?.let { shared.entries(it) } ?: written.toList()
         val moduleName = AnsibleTaskKeywords.moduleKeyAmong(written.map { it.keyText })
         val isGrouping = written.any { it.keyText in AnsibleTaskKeywords.GROUPING_CONSTRUCTS }
-        val hasNoLog = isTrueLiteral(shared, keyValues.firstOrNull { it.keyText == "no_log" })
-        val ignoresErrors = isTrueLiteral(shared, keyValues.firstOrNull { it.keyText == "ignore_errors" })
+        val hasNoLog = isTrueLiteral(shared, keyValues.lastOrNull { it.keyText == "no_log" })
+        val ignoresErrors = isTrueLiteral(shared, keyValues.lastOrNull { it.keyText == "ignore_errors" })
 
         if (moduleName == null) {
             return AnsibleTask(null, emptyMap(), hasNoLog, isGrouping, ignoresErrors = ignoresErrors, readInFull = shared.complete)
         }
 
-        val moduleValue = shared.resolve(written.first { it.keyText == moduleName }.value)
+        val moduleValue = shared.resolve(written.last { it.keyText == moduleName }.value)
         val moduleArguments = shared.entriesOrNull(moduleValue)
-        val taskArgs = shared.entriesOrNull(shared.resolve(keyValues.firstOrNull { it.keyText == "args" }?.value))
-        val freeForm = (moduleValue as? YAMLScalar)?.textValue
+        val taskArgs = shared.entriesOrNull(shared.resolve(keyValues.lastOrNull { it.keyText == "args" }?.value))
+        val freeForm = (moduleValue as? YAMLScalar)?.let(YamlScalarText::valueOf)
         val arguments = (scalarArguments(shared, taskArgs) + keyValueArguments(moduleName, freeForm) + scalarArguments(shared, moduleArguments))
             .associateBy { it.name }
         val loopVariable = loopVariable(shared, keyValues)
+        val lists = listArguments(shared, taskArgs) + listArguments(shared, moduleArguments)
+        val readInFull = shared.complete
+        // Read last: a name that can't be read takes nothing from what the checks know of the task.
+        val name = shared.text(keyValues.lastOrNull { it.keyText == "name" }?.value)
 
         return AnsibleTask(
             moduleName = moduleName,
@@ -98,8 +109,10 @@ object AnsibleTaskExtractor {
             unquotedParameters = arguments.filterValues { it.unquoted }.keys,
             ignoresErrors = ignoresErrors,
             nonScalarParameters = nonScalarArgumentNames(shared, taskArgs) + nonScalarArgumentNames(shared, moduleArguments),
+            listParameters = lists,
             loopVariable = loopVariable,
-            readInFull = shared.complete,
+            readInFull = readInFull,
+            name = name.orEmpty(),
         )
     }
 
@@ -107,15 +120,18 @@ object AnsibleTaskExtractor {
 
     private fun loopVariable(shared: YamlSharedValues, keyValues: Collection<YAMLKeyValue>): String? {
         if (keyValues.none { it.keyText == "loop" || it.keyText.startsWith("with_") }) return null
-        val loopControl = shared.entriesOrNull(shared.resolve(keyValues.firstOrNull { it.keyText == "loop_control" }?.value))
-        val renamed = loopControl?.firstOrNull { it.keyText == "loop_var" } ?: return "item"
-        val name = (shared.resolve(renamed.value) as? YAMLScalar)?.textValue?.trim() ?: return null
+        val loopControl = shared.entriesOrNull(shared.resolve(keyValues.lastOrNull { it.keyText == "loop_control" }?.value))
+        val renamed = loopControl?.lastOrNull { it.keyText == "loop_var" } ?: return "item"
+        val name = shared.text(renamed.value)?.trim() ?: return null
         return name.takeIf { PLAIN_NAME.matches(it) }
     }
 
     /** The entries of [value] when it is a mapping, read through its merge keys; null when it isn't one. */
     private fun YamlSharedValues.entriesOrNull(value: YAMLValue?): List<YAMLKeyValue>? =
         (value as? YAMLMapping)?.let { entries(it) }
+
+    /** The text of [value], or of what its alias stands for, when it is a scalar; null when it isn't one. */
+    private fun YamlSharedValues.text(value: YAMLValue?): String? = (resolve(value) as? YAMLScalar)?.let(YamlScalarText::valueOf)
 
     /**
      * True if [sequenceItem] sits (directly or via nested block/rescue/
@@ -144,7 +160,7 @@ object AnsibleTaskExtractor {
             if (owningKeyValue.keyText !in AnsibleTaskKeywords.GROUPING_CONSTRUCTS) return false
             val outerMapping = owningKeyValue.parentMapping ?: return false
             val shared = YamlSharedValues()
-            val noLog = shared.entries(outerMapping).firstOrNull { it.keyText == "no_log" }
+            val noLog = shared.entries(outerMapping).lastOrNull { it.keyText == "no_log" }
             if (isTrueLiteral(shared, noLog) || !shared.complete) return true
             currentItem = outerMapping.parent as? YAMLSequenceItem ?: return false
             depth++
@@ -155,7 +171,7 @@ object AnsibleTaskExtractor {
     private fun scalarArguments(shared: YamlSharedValues, keyValues: List<YAMLKeyValue>?): List<ScalarArgument> =
         keyValues.orEmpty().mapNotNull { kv ->
             val scalar = shared.resolve(kv.value) as? YAMLScalar ?: return@mapNotNull null
-            ScalarArgument(kv.keyText, scalar.textValue, scalar !is YAMLQuotedText)
+            ScalarArgument(kv.keyText, YamlScalarText.valueOf(scalar), scalar !is YAMLQuotedText)
         }
 
     /** `key=value` arguments of a free-form module value; always strings in Ansible, so never "unquoted". */
@@ -170,6 +186,12 @@ object AnsibleTaskExtractor {
             .map { it.keyText }
             .toSet()
 
+    private fun listArguments(shared: YamlSharedValues, keyValues: List<YAMLKeyValue>?): Map<String, List<String>> =
+        keyValues.orEmpty().mapNotNull { kv ->
+            val items = (shared.resolve(kv.value) as? YAMLSequence)?.items ?: return@mapNotNull null
+            kv.keyText to items.mapNotNull { shared.text(it.value) }
+        }.toMap()
+
     private fun isTrueLiteral(shared: YamlSharedValues, keyValue: YAMLKeyValue?): Boolean =
-        AnsibleBoolean.parse((shared.resolve(keyValue?.value) as? YAMLScalar)?.textValue) == true
+        AnsibleBoolean.parse(shared.text(keyValue?.value)) == true
 }

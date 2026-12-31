@@ -11,6 +11,8 @@ import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiElementVisitor
 import dev.gaphunter.ansiblecompanion.detection.AnsiblePsiFiles
+import dev.gaphunter.ansiblecompanion.detection.YamlScalarText
+import dev.gaphunter.ansiblecompanion.licensing.LicenseCache
 import dev.gaphunter.ansiblecompanion.licensing.MigrationProNotice
 import dev.gaphunter.ansiblecompanion.licensing.ProGate
 import org.jetbrains.yaml.psi.YAMLKeyValue
@@ -39,9 +41,12 @@ class AnsibleLegacyFactVariableInspection : LocalInspectionTool() {
         // Asked once per highlighting pass of a file, not once per scalar, and the license through the shared cache.
         if (ProGate.allowsMovedFeaturesCached()) return reportingVisitor(holder)
         // Without a license nothing shows in the editor. In the editor only, and until this project has had it for
-        // this version, the first deprecated variable found shows one notice instead.
+        // this version, the first deprecated variable found shows one notice instead. It waits for a definite no: while
+        // the IDE starts, the license service hasn't answered yet, and whoever has a license must not be offered one.
         val project = holder.project
-        if (!isOnTheFly || MigrationProNotice.alreadyShown(project)) return PsiElementVisitor.EMPTY_VISITOR
+        if (!isOnTheFly || !LicenseCache.knownUnlicensed() || MigrationProNotice.alreadyShown(project)) {
+            return PsiElementVisitor.EMPTY_VISITOR
+        }
         return object : PsiElementVisitor() {
             override fun visitElement(element: PsiElement) {
                 if (element !is YAMLScalar) return
@@ -93,14 +98,17 @@ class AnsibleLegacyFactVariableInspection : LocalInspectionTool() {
     companion object {
         /** Legacy fact variables in [scalar], as ranges relative to the scalar element (quotes included in the offsets). */
         fun hitsIn(scalar: YAMLScalar): List<LegacyFactHit> {
-            val raw = scalar.text
-            if (!raw.contains("ansible_")) return emptyList()
+            val written = scalar.text
+            if (!written.contains("ansible_")) return emptyList()
             val file = scalar.containingFile ?: return emptyList()
             val virtualFile = file.virtualFile ?: file.originalFile.virtualFile ?: return emptyList()
             if (!AnsiblePsiFiles.isAnsible(file, virtualFile)) return emptyList()
+            // The text of the scalar comes after its anchor and its tag, which hold no expression.
+            val start = YamlScalarText.startOffset(scalar) - scalar.textRange.startOffset
+            val raw = written.substring(start)
             val quoted = scalar is YAMLQuotedText && raw.length >= 2
             val inner = if (quoted) raw.substring(1, raw.length - 1) else raw
-            val shift = if (quoted) 1 else 0
+            val shift = start + if (quoted) 1 else 0
             return LegacyFactVariableDetector.find(inner, isBareExpression(scalar))
                 .map { LegacyFactHit(it.start + shift, it.end + shift, it.variable) }
         }

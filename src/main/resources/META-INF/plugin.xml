@@ -42,7 +42,7 @@
           <li><b>Role navigation:</b> Ctrl+Click (or Ctrl+B) on a role reference opens its <code>tasks/main.yml</code>.</li>
           <li><b>ansible-core 2.20 migration:</b> facts used as top-level variables (<code>ansible_os_family</code>, <code>ansible_distribution</code>, ...) are flagged, with a quick-fix to <code>ansible_facts.os_family</code>, before ansible-core 2.24 stops injecting them.</li>
         </ul>
-        <p>The ansible-core 2.20 migration check was free before version 2026.6.0. Any installation that runs version 2026.6.0 or later before November 2, 2026 keeps it without a license.</p>
+        <p>The ansible-core 2.20 migration check was free before version 2026.6.0. Any installation that ran version 2026.6.0 or later before November 2, 2026 keeps it without a license.</p>
         <p><a href="https://github.com/GapHunterLabs/ansible-companion">Documentation</a> · <a href="https://github.com/GapHunterLabs/ansible-companion/issues">Report an issue</a></p>
     ]]></description>
 

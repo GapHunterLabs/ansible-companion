@@ -1,5 +1,5 @@
 ---
-# Fixtures for Ansible Companion Pro's static security hygiene checks.
+# Fixtures for Ansible Companion's static security hygiene checks (free).
 # Not wired into any playbook -- open this file directly in runIde to
 # see the warnings. Tasks marked "NOT flagged" are the false-positive
 # traps each check is built to avoid. AnsibleSecurityAnnotatorTest reads

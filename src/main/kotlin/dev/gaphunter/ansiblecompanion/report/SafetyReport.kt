@@ -16,18 +16,22 @@ data class ProjectFinding(
     val task: String = "",
 )
 
-/** What a baseline left out of a report: findings it accepted, and accepted findings no longer in the project. */
+/**
+ * What a baseline left out of a report: findings it accepted, and accepted findings no longer in the project. One in a
+ * file that couldn't be checked is neither: it may still be there.
+ */
 data class BaselineSummary(val accepted: Int, val gone: Int)
 
 /**
- * The outcome of a scan. [filesChecked] counts the Ansible files read; [filesNotReadAsYaml] the `.yml`/`.yaml` files
- * the IDE doesn't read as YAML, so they couldn't be checked. [baseline] is null when the project has no baseline file;
- * with one, [findings] holds only what the baseline didn't accept.
+ * The outcome of a scan. [filesChecked] counts the Ansible files read; [filesNotReadAsYaml] holds the paths of the
+ * `.yml`/`.yaml` files the IDE doesn't read as YAML, so they couldn't be checked: every form of the report names them.
+ * [baseline] is null when the project has no baseline file; with one, [findings] holds only what the baseline didn't
+ * accept.
  */
 data class SafetyReport(
     val toolVersion: String,
     val filesChecked: Int,
     val findings: List<ProjectFinding>,
-    val filesNotReadAsYaml: Int,
+    val filesNotReadAsYaml: List<String>,
     val baseline: BaselineSummary? = null,
 )

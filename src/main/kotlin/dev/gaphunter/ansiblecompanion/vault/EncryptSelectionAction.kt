@@ -47,7 +47,6 @@ class EncryptSelectionAction : AnAction() {
 
     override fun update(e: AnActionEvent) {
         val editor = e.getData(CommonDataKeys.EDITOR)
-        e.presentation.isEnabledAndVisible = editor != null && editor.selectionModel.hasSelection() &&
-            VaultEditorOps.isVaultFile(editor)
+        e.presentation.isEnabledAndVisible = editor != null && VaultEditorOps.showsEncrypt(editor)
     }
 }

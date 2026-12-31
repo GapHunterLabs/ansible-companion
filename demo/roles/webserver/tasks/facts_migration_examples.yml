@@ -1,5 +1,5 @@
 ---
-# Fixtures for the ansible-core 2.20 fact-variable migration check (Free):
+# Fixtures for the ansible-core 2.20 fact-variable migration check (Pro):
 # facts used as top-level variables (`ansible_os_family`) are deprecated in 2.20 and
 # stop being injected in 2.24 -- use `ansible_facts.os_family`.
 # Not wired into any playbook -- open this file directly in runIde to see the weak

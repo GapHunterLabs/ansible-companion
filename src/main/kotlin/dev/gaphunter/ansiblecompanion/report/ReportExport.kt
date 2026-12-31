@@ -33,6 +33,9 @@ object ReportExport {
 
     const val UPSELL_BASELINE = "The safety baseline is part of Ansible Companion Pro."
 
+    /** How many files a notification names before it counts the rest. */
+    private const val NAMED_FILES = 3
+
     @Volatile
     internal var projectRoot: (Project) -> VirtualFile? = { it.guessProjectDir() }
 
@@ -69,7 +72,18 @@ object ReportExport {
     }
 
     /** What the notification says once [report] is written to [destination]. */
-    internal fun writtenMessage(report: SafetyReport, destination: Path): String {
+    internal fun writtenMessage(report: SafetyReport, destination: Path): String =
+        resultMessage(report, destination) + uncheckedNote(report.filesNotReadAsYaml)
+
+    /** Names the YAML files that couldn't be checked, the first [NAMED_FILES] of them; empty when there are none. */
+    internal fun uncheckedNote(paths: List<String>): String {
+        if (paths.isEmpty()) return ""
+        val rest = paths.size - NAMED_FILES
+        val named = paths.take(NAMED_FILES).joinToString(", ") + if (rest > 0) " and $rest more" else ""
+        return if (paths.size == 1) " 1 YAML file wasn't checked: $named." else " ${paths.size} YAML files weren't checked: $named."
+    }
+
+    private fun resultMessage(report: SafetyReport, destination: Path): String {
         val start = "Ansible safety report written to ${destination.fileName}: "
         val files = report.filesChecked
         if (files == 0) return start + "no Ansible files under the project folder."

@@ -4,6 +4,8 @@ import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonToken
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.editor.Document
+import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.util.Computable
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
@@ -25,8 +27,10 @@ class InvalidBaselineException(message: String) : Exception(message)
  * The findings a team accepted, kept in [FILE_NAME] in the project folder so it can be committed and reviewed.
  *
  * An entry is the finding's path, check, module and task name: no line, so lines above it can move, and no value from
- * the task. Each entry accepts one finding, so a second copy of an accepted task is new. The file is read strictly:
- * anything this version doesn't understand is rejected with the member at fault, never ignored.
+ * the task. Each entry accepts one finding, so a second copy of an accepted task is new. A task with no name can't be
+ * accepted: nothing in its entry would tell it from another task that uses the same module, so accepting one that sets
+ * a password would hide the next one. The file is read strictly: anything this version doesn't understand is rejected
+ * with the member at fault, never ignored.
  */
 object SafetyBaseline {
     const val FILE_NAME = ".gaphunter-ansible-baseline.json"
@@ -35,18 +39,22 @@ object SafetyBaseline {
 
     private val MEMBERS = listOf("path", "check", "module", "task")
 
-    private val NOT_EMPTY = setOf("path", "check", "module")
-
     private val ORDER = compareBy<BaselineEntry>({ it.path }, { it.check }, { it.module }, { it.task })
 
     private val BYTE_ORDER_MARK = 0xFEFF.toChar().toString()
+
+    private const val NAMELESS = "only a task with a name can be in the baseline"
 
     private val POSITION = Regex("line (\\d+) column (\\d+)")
 
     fun entryOf(finding: ProjectFinding) = BaselineEntry(finding.path, finding.kind, finding.module, finding.task)
 
+    /** Whether the baseline can hold [finding]: only when its task has a name. */
+    fun canAccept(finding: ProjectFinding): Boolean = finding.task.isNotBlank()
+
+    /** The baseline file for the [findings] it can hold (see [canAccept]); the others are left out. */
     fun render(findings: List<ProjectFinding>): String {
-        val entries = findings.map(::entryOf).sortedWith(ORDER).map {
+        val entries = findings.filter(::canAccept).map(::entryOf).sortedWith(ORDER).map {
             mapOf("path" to it.path, "check" to it.check, "module" to it.module, "task" to it.task)
         }
         return Json.write(mapOf("version" to 1, "findings" to entries)) + "\n"
@@ -80,7 +88,10 @@ object SafetyBaseline {
         }
     }
 
-    /** [report] without the findings [baseline] accepts, with how many it accepted and how many entries matched none. */
+    /**
+     * [report] without the findings [baseline] accepts, with how many it accepted and how many entries matched none. An
+     * entry for a file that couldn't be checked isn't counted among those: its finding may still be there.
+     */
     fun apply(report: SafetyReport, baseline: List<BaselineEntry>): SafetyReport {
         val left = baseline.groupingBy { it }.eachCount().toMutableMap()
         val kept = report.findings.filter { finding ->
@@ -89,14 +100,18 @@ object SafetyBaseline {
             if (count > 0) left[entry] = count - 1
             count == 0
         }
-        return report.copy(findings = kept, baseline = BaselineSummary(report.findings.size - kept.size, left.values.sum()))
+        val unread = report.filesNotReadAsYaml.toSet()
+        val gone = left.filterKeys { it.path !in unread }.values.sum()
+        return report.copy(findings = kept, baseline = BaselineSummary(report.findings.size - kept.size, gone))
     }
 
     /**
-     * The baseline in [root], or null when there is none. A folder on disk is read from disk, not from the IDE's copy, so
-     * a baseline changed by a checkout or another tool is the one used.
+     * The baseline in [root], or null when there is none. One being edited in the IDE is read as it is on screen, with the
+     * edits not saved yet. Otherwise a folder on disk is read from disk, not from the IDE's copy, so a baseline changed by
+     * a checkout or another tool is the one used.
      */
     fun read(root: VirtualFile): List<BaselineEntry>? {
+        unsavedText(root)?.let { return parse(it.toByteArray(Charsets.UTF_8)) }
         val bytes = try {
             val folder = diskFolder(root)
             if (folder != null) {
@@ -121,15 +136,35 @@ object SafetyBaseline {
         return parse(bytes)
     }
 
-    /** Writes [findings] as the baseline in [root], replacing the one there. */
+    /** The text of the baseline in [root] when it is open in the IDE with edits not saved to the file yet, or null. */
+    private fun unsavedText(root: VirtualFile): String? = ApplicationManager.getApplication().runReadAction(
+        Computable {
+            val file = root.findChild(FILE_NAME) ?: return@Computable null
+            unsavedDocument(file)?.text
+        },
+    )
+
+    private fun unsavedDocument(file: VirtualFile): Document? {
+        val documents = FileDocumentManager.getInstance()
+        return documents.getCachedDocument(file)?.takeIf { documents.isDocumentUnsaved(it) }
+    }
+
+    /**
+     * Writes [findings] as the baseline in [root], replacing the one there, edits not saved yet included. One over
+     * [MAX_BYTES] isn't written, because it couldn't be read back.
+     */
     fun save(root: VirtualFile, findings: List<ProjectFinding>) {
         val bytes = render(findings).toByteArray(Charsets.UTF_8)
+        if (bytes.size > MAX_BYTES) throw IOException("it would be over 8 MB, and a baseline that big can't be read back")
         // A baseline created on disk by another tool may not be known to the IDE yet; without this the IDE would try to
         // create it again and fail.
         diskFolder(root)?.let { LocalFileSystem.getInstance().refreshAndFindFileByNioFile(it.resolve(FILE_NAME)) }
         WriteAction.computeAndWait<Unit, IOException> {
             val existing = root.findChild(FILE_NAME)
             if (existing != null && existing.isDirectory) throw IOException("a folder has that name")
+            // Edits still unsaved would clash with this write, and the IDE would ask which of the two to keep. They go to
+            // the file first and are replaced with it.
+            existing?.let(::unsavedDocument)?.let { FileDocumentManager.getInstance().saveDocument(it) }
             (existing ?: root.createChildData(SafetyBaseline, FILE_NAME)).setBinaryContent(bytes)
         }
     }
@@ -197,7 +232,7 @@ object SafetyBaseline {
         reader.endObject()
         for (member in MEMBERS) {
             val value = values[member] ?: invalid("$at.$member is missing")
-            if (member in NOT_EMPTY && value.isEmpty()) invalid("$at.$member is empty")
+            if (value.isBlank()) invalid("$at.$member is empty" + if (member == "task") ": $NAMELESS" else "")
         }
         return BaselineEntry(values.getValue("path"), values.getValue("check"), values.getValue("module"), values.getValue("task"))
     }

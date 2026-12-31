@@ -35,6 +35,10 @@ class ErrorReportsPrivacyTest {
 
         The plugin itself collects nothing. The plugin sends no crash reports itself; the IDE can, as described under Error reports.
 
+        ## What it keeps on your machine
+
+        A "Try Pro" notice shows once: the plugin keeps the plugin version that showed it in that project's own IDE settings.
+
         ## Error reports
 
         Ansible Companion registers the IDE's standard JetBrains Marketplace error
@@ -46,7 +50,10 @@ class ErrorReportsPrivacyTest {
         - It carries the error message and stack trace, the IDE's update channel,
           the Java version, the operating system and CPU, the last IDE action you
           ran, an identifier of your IDE installation, the IDs of other plugins you
-          installed, and anything you write in the dialog.
+          installed, any attachment you tick in the dialog, which can hold the full
+          text of a file you have open, and anything you write in the dialog.
+        - When IntelliJ IDEA 2026.3.2 sends a report on its own, a stable build
+          leaves attachments out, except those of a freeze; an EAP build doesn't.
         - It doesn't carry your JetBrains Account: the IDE adds the account's e-mail
           only when it is a @jetbrains.com address.
         - It is handled under JetBrains' privacy policy.
@@ -54,7 +61,7 @@ class ErrorReportsPrivacyTest {
         ## Network access
 
         **None from the plugin.** A report, when it is sent, is sent by the IDE (see Error reports). Its stack
-        trace can include file paths.
+        trace can include file paths. An attachment of a report can also take the text of a file you have open off your machine.
 
         ## Third parties
 
@@ -306,6 +313,21 @@ class ErrorReportsPrivacyTest {
     }
 
     @Test
+    fun `a network section that doesn't say an attachment can carry the text of a file is caught`() {
+        val silent = goodPrivacy.replace(" An attachment of a report can also take the text of a file you have open off your machine.", "")
+        assertTrue(silent != goodPrivacy)
+        assertCaught("the Network access section doesn't say an attachment", problems(privacy = silent))
+    }
+
+    @Test
+    fun `a policy that says nothing of the version the notice keeps is caught`() {
+        val silent = goodPrivacy.replace("the plugin version that showed it", "a few values")
+        assertTrue(silent != goodPrivacy)
+        assertCaught("doesn't name the plugin version", problems(privacy = silent))
+        assertCaught("no '## What it keeps on your machine' section", problems(privacy = goodPrivacy.replace("## What it keeps", "## What stays")))
+    }
+
+    @Test
     fun `a descriptor without a description is caught`() {
         assertCaught("no <description>", problems(xml = goodXml.replace(Regex("""\s*<description>.*?</description>""", RegexOption.DOT_MATCHES_ALL), "")))
     }
@@ -376,6 +398,11 @@ internal object PrivacyCheck {
         "update channel",
         "CPU",
         "plugins you installed",
+        // The dialog sends the attachments that are ticked, and one can be the text of the open file. Sent on its own by
+        // 2026.3.2, a report of a stable build has none but a freeze's; an EAP build keeps them.
+        "any attachment you tick in the dialog",
+        "the full text of a file you have open",
+        "a stable build leaves attachments out, except those of a freeze; an EAP build doesn't",
     )
 
     /** Facts the plugin's Marketplace description states about the network and error reports. */
@@ -487,9 +514,19 @@ internal object PrivacyCheck {
             if (!body.contains("None from the plugin")) found += "the Network access section doesn't say None from the plugin"
             if (!body.contains("Error reports")) found += "the Network access section doesn't point at Error reports"
             if (!body.contains("file paths")) found += "the Network access section doesn't say a report can carry file paths"
+            if (!body.contains("An attachment of a report can also take the text of a file you have open off your machine")) {
+                found += "the Network access section doesn't say an attachment can carry the text of a file"
+            }
             if (Regex("""\bever sent anywhere\b""", RegexOption.IGNORE_CASE).containsMatchIn(body)) {
                 found += "the Network access section says nothing is ever sent anywhere"
             }
+        }
+
+        val keeps = section(privacy, "What it keeps on your machine")
+        if (keeps == null) {
+            found += "PRIVACY.md has no '## What it keeps on your machine' section"
+        } else if (!flat(keeps).contains("the plugin version that showed it in that project's own IDE settings")) {
+            found += "the What it keeps on your machine section doesn't name the plugin version the Try Pro notice keeps"
         }
 
         // A bare "Nothing." or "None." is false once the plugin registers an error reporter: the IDE sends its reports to

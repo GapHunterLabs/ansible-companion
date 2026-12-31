@@ -53,7 +53,12 @@ Select text in the editor → right-click:
 - **Decrypt Ansible Vault Selection**: on an already-encrypted block, asks
   for the password and replaces it with the plain text.
 
-Both show in YAML and plain text files. The password is read the way
+Encrypt shows in YAML and plain text files, and in a file of another
+language (JSON, XML, properties) when you select the whole file. Decrypt
+shows in any text file when the selection touches a vault. A file that
+already is a vault isn't encrypted again, and a vault whose content isn't
+UTF-8 text, such as a binary key store, isn't decrypted into the editor: a
+message says so and the file stays as it was. The password is read the way
 `ansible-vault` reads it: spaces, tabs and line breaks at either end are
 dropped. It is never saved or cached between uses.
 
@@ -103,14 +108,18 @@ File and shell hygiene:
   exactly 0644 and isn't flagged); quoted and leading-zero values
   never are.
 - A `shell` pipeline without `set -o pipefail`: if any command
-  before the last one fails, the task still reports success. `||`,
+  before the last one fails, the task can still report success. `||`,
   Jinja filters (`{{ x | default('y') }}`), a `|` inside quotes
   (`grep -E 'a|b'`) and one in a shell comment aren't treated as
   pipes; `command` tasks and tasks with `ignore_errors` aren't
   checked.
 
-The checks read the tasks of a role, the tasks of a play, and any task
-file a playbook includes, wherever that file sits.
+The checks read the tasks of a role, the tasks of a play, and a task file
+elsewhere when a task near its top uses a full module name
+(ansible.builtin.apt) or has two task keywords, such as name and when.
+Outside a role or a playbooks folder, a file whose tasks only have name
+and a short module name (apt) isn't recognized as Ansible, so it isn't
+checked.
 `no_log` set on an enclosing `block:`/`rescue:`/`always:` protects
 the tasks inside it, same as real Ansible. Arguments given through a
 task's `args:` or in the old `key=value` style (`git: repo=x
@@ -147,7 +156,7 @@ Where each check comes from (this isn't a reimplementation of
 ### Migrating to ansible-core 2.20 (Pro)
 
 Part of Ansible Companion Pro since version 2026.6.0. It was free before:
-any installation that runs version 2026.6.0 or later before November 2,
+any installation that ran version 2026.6.0 or later before November 2,
 2026 keeps it without a license (the plugin records the first day it ran
 in the IDE's local settings to know that).
 
@@ -182,20 +191,26 @@ turned off or given another severity.
   **Fix all safety findings in this file** applies every fix at once except
   the mode, which stays your choice. Where a fix would have to guess, such
   as a templated `no_log`, a mode with an 8 or a 9, or a quoted `key=value`
-  line, none is offered and the warning stays.
+  line, none is offered and the warning stays. The same goes for a task that
+  updates every package (`name: "*"`), where `state: present` would ask for
+  something else. A fix on a value with an anchor keeps the anchor, so it
+  also changes the tasks that use it through an alias.
 - **Project safety report**: **Tools | Ansible Safety Report** exports every
   safety finding of the project to one file, as Markdown to read or attach
   to a review, or as a SARIF 2.1.0 log for code scanning tools. Each
   finding comes with its file, its line and the message the editor shows.
   The report covers the Ansible files under the project folder and leaves
-  out excluded folders.
+  out excluded folders. The YAML files that couldn't be checked, such as one
+  over the IDE's size limit, are named in both formats.
 - **Safety baseline**: in the same menu,
   **Save Findings as Baseline** writes the findings the project has today
   to `.gaphunter-ansible-baseline.json` in the project folder, to commit
   with the playbooks. The report then lists only new findings. A finding
   is matched by its file, its check, its module and its task name, so it
-  stays accepted when lines above it move. The file holds no line and no
-  value from a task, and the editor still shows every finding.
+  stays accepted when lines above it move. A task without a name can't be
+  accepted: its findings stay in the report, and saving says how many were
+  left out. The file holds no line and no value from a task, and the editor
+  still shows every finding.
 - FQCN-aware completion: `ansible.builtin.*` (71 modules, as of
   ansible-core 2.22.1), `community.general.*` (566 modules), and
   `ansible.posix.*` (14 modules), 651 total. A builtin module that

@@ -3,12 +3,16 @@ package dev.gaphunter.ansiblecompanion.report
 /**
  * The report as a SARIF 2.1.0 log: one run, a rule for each check, and a warning for each finding at the module key of
  * its task. Paths are relative URIs under `%SRCROOT%`, the project folder, so the log names no absolute path and can be
- * committed or uploaded as it is. Columns count UTF-16 code units, which the run states.
+ * committed or uploaded as it is. Columns count UTF-16 code units, which the run states. A YAML file that couldn't be
+ * checked is a warning of the run itself, at that file, so a log without results isn't read as a clean project.
  */
 object SarifSafetyReport {
     const val SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
 
     private const val INFORMATION_URI = "https://github.com/GapHunterLabs/ansible-companion"
+
+    private const val NOT_CHECKED =
+        "This YAML file wasn't checked because the IDE doesn't read it as YAML (a file over its size limit is one reason)."
 
     private const val HEX = "0123456789ABCDEF"
 
@@ -31,7 +35,7 @@ object SarifSafetyReport {
                 "locations" to listOf(
                     mapOf(
                         "physicalLocation" to mapOf(
-                            "artifactLocation" to mapOf("uri" to uri(finding.path), "uriBaseId" to "%SRCROOT%"),
+                            "artifactLocation" to artifact(finding.path),
                             "region" to mapOf("startLine" to finding.line, "startColumn" to finding.column),
                         ),
                     ),
@@ -45,12 +49,24 @@ object SarifSafetyReport {
             "rules" to rules,
         )
         val run = linkedMapOf<String, Any>("tool" to mapOf("driver" to driver), "columnKind" to "utf16CodeUnits", "results" to results)
+        if (report.filesNotReadAsYaml.isNotEmpty()) {
+            val notifications = report.filesNotReadAsYaml.map { path ->
+                mapOf(
+                    "level" to "warning",
+                    "message" to mapOf("text" to NOT_CHECKED),
+                    "locations" to listOf(mapOf("physicalLocation" to mapOf("artifactLocation" to artifact(path)))),
+                )
+            }
+            run["invocations"] = listOf(mapOf("executionSuccessful" to true, "toolExecutionNotifications" to notifications))
+        }
         // The findings the baseline accepted aren't results, so every tool leaves them out; the run says how many.
         report.baseline?.let {
             run["properties"] = mapOf("baselineFile" to SafetyBaseline.FILE_NAME, "acceptedFindings" to it.accepted, "goneFindings" to it.gone)
         }
         return Json.write(mapOf("\$schema" to SCHEMA, "version" to "2.1.0", "runs" to listOf(run))) + "\n"
     }
+
+    private fun artifact(path: String) = mapOf("uri" to uri(path), "uriBaseId" to "%SRCROOT%")
 
     /**
      * [path] as a relative URI reference: each UTF-8 byte outside the unreserved characters and `/` is percent-encoded,
