@@ -35,6 +35,7 @@
         <p><b>Ansible Companion Pro</b> (paid, with a free trial)</p>
         <ul>
           <li><b>Quick fixes for the safety checks:</b> add <code>no_log: true</code>, set <code>validate_certs: true</code>, quote a decimal mode as the octal it looks like (<code>mode: 755</code> becomes <code>mode: "0755"</code>), replace <code>state: latest</code> with <code>present</code>, and pick a mode for a new file or directory. One finding at a time, or all of a file at once except the mode, which stays your choice.</li>
+          <li><b>Project safety report:</b> every safety finding of the project in one file, as Markdown or as a SARIF 2.1.0 log for code scanning tools, from Tools | Ansible Safety Report.</li>
           <li><b>FQCN-aware completion</b> for 649 modules: <code>ansible.builtin.*</code>, <code>community.general.*</code> and <code>ansible.posix.*</code>.</li>
           <li><b>Jinja2 highlighting</b> for <code>{{ }}</code>, <code>{% %}</code> and <code>{# #}</code> inside Ansible YAML.</li>
           <li><b>Role navigation:</b> Ctrl+Click (or Ctrl+B) on a role reference opens its <code>tasks/main.yml</code>.</li>
@@ -58,6 +59,17 @@
                     text="Decrypt Ansible Vault Selection"
                     description="Decrypts a selected Ansible Vault 1.1/AES256 block"/>
             <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </group>
+        <group id="AnsibleCompanion.SafetyReport" text="Ansible Safety Report" popup="true">
+            <action id="AnsibleCompanion.ExportSafetyReportMarkdown"
+                    class="dev.gaphunter.ansiblecompanion.report.ExportMarkdownSafetyReportAction"
+                    text="Export as Markdown..."
+                    description="Writes every safety finding of the project to one Markdown file"/>
+            <action id="AnsibleCompanion.ExportSafetyReportSarif"
+                    class="dev.gaphunter.ansiblecompanion.report.ExportSarifSafetyReportAction"
+                    text="Export as SARIF..."
+                    description="Writes every safety finding of the project to one SARIF 2.1.0 log"/>
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
         </group>
     </actions>
 
