@@ -35,6 +35,11 @@ tasks.processResources {
 
 // Precision run on a real corpus (see AnsibleCorpusPrecisionTest): only when -Pansible.corpus=<dir> is given.
 tasks.withType<Test>().configureEach {
+    // Tests read these from disk. As inputs, a change to any of them runs the tests again instead of taking their
+    // results from the build cache.
+    inputs.files("README.md", "gradle.properties").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    inputs.dir("demo").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    inputs.dir("src/test/testData").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     listOf("ansible.corpus", "ansible.corpus.report").forEach { key ->
         providers.gradleProperty(key).orNull?.let { systemProperty(key, it) }
     }

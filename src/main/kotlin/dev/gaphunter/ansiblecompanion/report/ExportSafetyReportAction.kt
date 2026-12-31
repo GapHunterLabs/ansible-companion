@@ -4,7 +4,7 @@ import com.intellij.notification.NotificationType
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.project.DumbAwareAction
-import dev.gaphunter.ansiblecompanion.licensing.ProGate
+import dev.gaphunter.ansiblecompanion.licensing.LicenseCache
 import dev.gaphunter.ansiblecompanion.licensing.ProUpsell
 import java.io.IOException
 
@@ -23,7 +23,7 @@ abstract class ExportSafetyReportAction(private val format: ReportFormat) : Dumb
 
     override fun actionPerformed(e: AnActionEvent) {
         val project = e.project ?: return
-        if (!ProGate.licensed()) {
+        if (!LicenseCache.checkNow()) {
             ProUpsell.request(ReportExport.UPSELL)
             return
         }

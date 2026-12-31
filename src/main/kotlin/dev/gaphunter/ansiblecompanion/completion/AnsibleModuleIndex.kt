@@ -1,5 +1,6 @@
 package dev.gaphunter.ansiblecompanion.completion
 
+import com.intellij.openapi.diagnostic.Logger
 import java.io.InputStream
 
 /**
@@ -14,32 +15,58 @@ import java.io.InputStream
  * upstream GitHub repositories and bundled as a plugin resource, so it
  * works identically on every OS with zero runtime dependency.
  *
- * Covers three namespaces (2026-08-16, added `community.general` and
- * `ansible.posix` alongside the original `ansible.builtin`): fetched
- * from `ansible/ansible` (stable-2.17, `lib/ansible/modules`),
- * `ansible-collections/community.general` (`main`,
- * `plugins/modules`), and `ansible-collections/ansible.posix` (`main`,
- * `plugins/modules`) respectively. Deprecated modules (a real
- * `deprecated:` block in their own `DOCUMENTATION` docstring) are
- * excluded at fetch time, same rule already applied to the original
- * builtin set.
+ * Covers three namespaces: `ansible.builtin` from `ansible/ansible` at the
+ * tag v2.22.1 (`lib/ansible/modules`, the current stable release,
+ * fetched 2026-12-29), and `community.general` and `ansible.posix` from
+ * `ansible-collections/community.general` and
+ * `ansible-collections/ansible.posix` (`main`, `plugins/modules`,
+ * fetched 2026-08-16). A module kept in git as a link to another
+ * (`systemd` to `systemd_service`) is an alias and gets that module's
+ * description.
+ *
+ * A builtin module that ansible-core deprecates but still ships (a real
+ * `deprecated:` block in its `DOCUMENTATION` docstring) stays in the
+ * index, so a project on an older Ansible still gets it, and
+ * `ansible_module_deprecations.json` holds its note (the release that
+ * removes it and its replacement). The `community.general` and
+ * `ansible.posix` sets left deprecated modules out when they were
+ * fetched.
  */
 data class AnsibleModule(
     val namespace: String,
     val shortName: String,
     val description: String,
+    /** Why not to use it, for a module ansible-core deprecates; `null` otherwise. */
+    val deprecation: String? = null,
 ) {
     val fqcn: String get() = "$namespace.$shortName"
 }
 
 object AnsibleModuleIndex {
     private const val RESOURCE_PATH = "/ansible_module_index.json"
+    internal const val DEPRECATIONS_PATH = "/ansible_module_deprecations.json"
 
     val modules: List<AnsibleModule> by lazy {
         val stream = javaClass.getResourceAsStream(RESOURCE_PATH)
             ?: error("Bundled resource $RESOURCE_PATH is missing from the plugin jar")
-        parse(stream)
+        withDeprecations(parse(stream), readDeprecations { javaClass.getResourceAsStream(DEPRECATIONS_PATH) })
     }
+
+    /**
+     * The notes file, as fqcn to note. Completion must never break over it: a missing or broken file gives no notes
+     * and a warning in the IDE log. That the file matches the index is checked by the generator and by a test.
+     */
+    internal fun readDeprecations(open: () -> InputStream?): Map<String, String> =
+        try {
+            open()?.use { parseJsonObject(it.bufferedReader(Charsets.UTF_8).readText()) }.orEmpty()
+        } catch (e: Exception) {
+            Logger.getInstance(AnsibleModuleIndex::class.java).warn("Ignoring $DEPRECATIONS_PATH: it can't be read", e)
+            emptyMap()
+        }
+
+    /** Each module with its note, if it has one. A note for a module the index doesn't hold is left out. */
+    internal fun withDeprecations(modules: List<AnsibleModule>, notes: Map<String, String>): List<AnsibleModule> =
+        if (notes.isEmpty()) modules else modules.map { module -> notes[module.fqcn]?.let { module.copy(deprecation = it) } ?: module }
 
     /**
      * Exposed separately from [modules] so tests can feed a synthetic

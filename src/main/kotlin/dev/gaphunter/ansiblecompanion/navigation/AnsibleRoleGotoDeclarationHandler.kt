@@ -6,7 +6,7 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiManager
 import com.intellij.psi.util.PsiTreeUtil
-import dev.gaphunter.ansiblecompanion.licensing.ProGate
+import dev.gaphunter.ansiblecompanion.licensing.LicenseCache
 import org.jetbrains.yaml.psi.YAMLKeyValue
 import org.jetbrains.yaml.psi.YAMLScalar
 import org.jetbrains.yaml.psi.YAMLSequenceItem
@@ -44,12 +44,15 @@ import org.jetbrains.yaml.psi.YAMLSequenceItem
  * case), so the simpler direct approach is enough.
  */
 class AnsibleRoleGotoDeclarationHandler(
-    private val isLicensed: () -> Boolean = { ProGate.licensed() },
+    private val isLicensed: () -> Boolean = { LicenseCache.isLicensedNow() },
 ) : GotoDeclarationHandler {
     override fun getGotoDeclarationTargets(sourceElement: PsiElement?, offset: Int, editor: Editor): Array<PsiElement>? {
-        if (sourceElement == null || !isLicensed()) return null
-
+        // The platform asks every handler for every element of every language: the license comes last, on a role
+        // reference only. roleNameAt needs a YAML scalar, so an element of another language never gets that far.
+        if (sourceElement == null) return null
         val roleName = roleNameAt(sourceElement) ?: return null
+        if (!isLicensed()) return null
+
         val project = sourceElement.project
         val virtualFile = sourceElement.containingFile?.virtualFile ?: return null
 

@@ -72,6 +72,17 @@ class LicensedCompletionAndJinjaTest : BasePlatformTestCase() {
         }
     }
 
+    fun `test a deprecated module is offered struck through, with its note instead of its description`() {
+        open("- name: x\n  ansible.builtin.apt<caret>\n")
+        val items = myFixture.completeBasic().orEmpty().associateBy { it.lookupString }
+        val aptKey = com.intellij.codeInsight.lookup.LookupElementPresentation.renderElement(items.getValue("ansible.builtin.apt_key"))
+        assertTrue("apt_key isn't struck through", aptKey.isStrikeout)
+        assertEquals("Deprecated: removed in ansible-core 2.25. Use ansible.builtin.deb822_repository.", aptKey.typeText)
+        val apt = com.intellij.codeInsight.lookup.LookupElementPresentation.renderElement(items.getValue("ansible.builtin.apt"))
+        assertFalse("apt is struck through", apt.isStrikeout)
+        assertEquals("Manages apt-packages", apt.typeText)
+    }
+
     fun `test a license check that throws gives the upsell, not the modules`() {
         ProGate.licenseCheck = { throw IllegalStateException("broken") }
         val items = complete("- name: x\n  ansible.builtin.co<caret>\n")
