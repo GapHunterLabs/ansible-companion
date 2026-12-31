@@ -26,6 +26,18 @@
   folder and leaves out excluded folders, and it names any YAML file the IDE
   couldn't read as YAML, such as one over its size limit. Without a license
   the actions are marked "(Pro)" and open the license dialog.
+- **Safety baseline (Pro).** Tools | Ansible Safety Report | Save Findings
+  as Baseline writes the findings the project has today to
+  `.gaphunter-ansible-baseline.json` in the project folder, to commit with
+  the playbooks. The report then lists only new findings and says how many
+  the baseline accepted and how many accepted ones are gone. A finding is
+  matched by its file, its check, its module and its task name, so it stays
+  accepted when lines above it move, and becomes new again when the task is
+  renamed. The file holds no line and no value from a task. Saving again
+  replaces it. A baseline file that isn't valid stops the report with a
+  message that names what is wrong. The editor still shows every finding.
+  Without a license the action is marked "(Pro)" and opens the license
+  dialog.
 
 ### Changed
 

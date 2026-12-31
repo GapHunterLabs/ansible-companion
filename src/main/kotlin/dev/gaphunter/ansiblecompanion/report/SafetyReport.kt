@@ -1,22 +1,33 @@
 package dev.gaphunter.ansiblecompanion.report
 
-/** One safety finding of the project, where the editor shows it: the module key of its task. */
+/**
+ * One safety finding of the project: the file (relative to the scanned folder, with `/`), the 1-based line and column of
+ * the task's module key, the check, and the message the editor shows. [module] and [task] (the task's `name`, empty
+ * when it has none) are what a baseline matches on besides the path and the check, so a finding stays accepted when
+ * lines above it move.
+ */
 data class ProjectFinding(
-    /** Relative to the folder the report covers, with `/` between folders. */
     val path: String,
-    /** 1-based. */
     val line: Int,
-    /** 1-based, counted in UTF-16 code units, the way SARIF counts columns unless told otherwise. */
     val column: Int,
     val kind: String,
     val message: String,
+    val module: String = "",
+    val task: String = "",
 )
 
-/** What a report says: the findings of [filesChecked] Ansible files, in the order of their path, line and column. */
+/** What a baseline left out of a report: findings it accepted, and accepted findings no longer in the project. */
+data class BaselineSummary(val accepted: Int, val gone: Int)
+
+/**
+ * The outcome of a scan. [filesChecked] counts the Ansible files read; [filesNotReadAsYaml] the `.yml`/`.yaml` files
+ * the IDE doesn't read as YAML, so they couldn't be checked. [baseline] is null when the project has no baseline file;
+ * with one, [findings] holds only what the baseline didn't accept.
+ */
 data class SafetyReport(
     val toolVersion: String,
     val filesChecked: Int,
     val findings: List<ProjectFinding>,
-    /** Files named `.yml` or `.yaml` that the IDE doesn't read as YAML (one over its size limit, say), so not checked. */
     val filesNotReadAsYaml: Int,
+    val baseline: BaselineSummary? = null,
 )

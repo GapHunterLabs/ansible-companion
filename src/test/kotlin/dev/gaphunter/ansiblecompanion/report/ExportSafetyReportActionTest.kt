@@ -255,13 +255,14 @@ class ExportSafetyReportActionTest : BasePlatformTestCase() {
         )
     }
 
-    fun `test both actions are in the Tools menu`() {
+    fun `test the report actions and the baseline action are in the Tools menu`() {
         val manager = ActionManager.getInstance()
         assertTrue(manager.getAction("AnsibleCompanion.ExportSafetyReportMarkdown") is ExportMarkdownSafetyReportAction)
         assertTrue(manager.getAction("AnsibleCompanion.ExportSafetyReportSarif") is ExportSarifSafetyReportAction)
+        assertTrue(manager.getAction("AnsibleCompanion.SaveSafetyBaseline") is SaveSafetyBaselineAction)
         val group = manager.getAction("AnsibleCompanion.SafetyReport") as DefaultActionGroup
         assertEquals(
-            listOf("AnsibleCompanion.ExportSafetyReportMarkdown", "AnsibleCompanion.ExportSafetyReportSarif"),
+            listOf("AnsibleCompanion.ExportSafetyReportMarkdown", "AnsibleCompanion.ExportSafetyReportSarif", "AnsibleCompanion.SaveSafetyBaseline"),
             group.getChildActionsOrStubs().map { manager.getId(it) },
         )
         val tools = manager.getAction("ToolsMenu") as DefaultActionGroup

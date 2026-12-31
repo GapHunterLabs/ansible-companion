@@ -44,7 +44,11 @@ object SarifSafetyReport {
             "informationUri" to INFORMATION_URI,
             "rules" to rules,
         )
-        val run = mapOf("tool" to mapOf("driver" to driver), "columnKind" to "utf16CodeUnits", "results" to results)
+        val run = linkedMapOf<String, Any>("tool" to mapOf("driver" to driver), "columnKind" to "utf16CodeUnits", "results" to results)
+        // The findings the baseline accepted aren't results, so every tool leaves them out; the run says how many.
+        report.baseline?.let {
+            run["properties"] = mapOf("baselineFile" to SafetyBaseline.FILE_NAME, "acceptedFindings" to it.accepted, "goneFindings" to it.gone)
+        }
         return Json.write(mapOf("\$schema" to SCHEMA, "version" to "2.1.0", "runs" to listOf(run))) + "\n"
     }
 

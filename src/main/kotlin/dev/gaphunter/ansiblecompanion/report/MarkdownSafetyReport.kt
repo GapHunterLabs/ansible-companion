@@ -16,6 +16,8 @@ object MarkdownSafetyReport {
         append("# Ansible safety report\n\n")
         append(summary(report)).append("\n")
         if (report.filesNotReadAsYaml > 0) append("\n").append(notReadAsYaml(report.filesNotReadAsYaml)).append("\n")
+        val baselineNote = report.baseline?.let(::baselineNote).orEmpty()
+        if (baselineNote.isNotEmpty()) append("\n").append(baselineNote).append("\n")
         append("\n| Check | Findings |\n| --- | ---: |\n")
         val counts = report.findings.groupingBy { it.kind }.eachCount()
         for (kind in SafetyChecks.kindsFor(report.findings)) {
@@ -39,9 +41,25 @@ object MarkdownSafetyReport {
         if (files == 0) return "$tool found no Ansible files to check."
         val checked = "$tool checked ${count(files, "Ansible file", "Ansible files")}"
         val found = report.findings.size
-        if (found == 0) return "$checked and found nothing to report."
+        val new = if (report.baseline == null) "" else "new "
+        if (found == 0) return "$checked and found nothing ${new}to report."
         val where = if (files == 1) "in it" else "in ${report.findings.map { it.path }.distinct().size} of them"
-        return "$checked and found ${count(found, "finding", "findings")} $where."
+        return "$checked and found ${count(found, "${new}finding", "${new}findings")} $where."
+    }
+
+    private fun baselineNote(baseline: BaselineSummary): String {
+        val file = "(`${SafetyBaseline.FILE_NAME}`)"
+        val accepted = when (baseline.accepted) {
+            0 -> null
+            1 -> "1 finding accepted in the baseline $file isn't listed."
+            else -> "${baseline.accepted} findings accepted in the baseline $file aren't listed."
+        }
+        val gone = when (baseline.gone) {
+            0 -> null
+            1 -> "1 accepted finding is no longer in the project; save the baseline again to drop it."
+            else -> "${baseline.gone} accepted findings are no longer in the project; save the baseline again to drop them."
+        }
+        return listOfNotNull(accepted, gone).joinToString(" ")
     }
 
     private fun notReadAsYaml(files: Int): String =
