@@ -13,7 +13,7 @@ class BaselineReportTest : TestCase() {
     private val octal = ProjectFinding("site.yml", 3, 5, "RISKY_OCTAL", "Mode 644 looks octal", "ansible.builtin.file", "set mode")
     private val latest = ProjectFinding("site.yml", 9, 5, "PACKAGE_LATEST", "state: latest", "ansible.builtin.apt", "upgrade")
 
-    private fun report(files: Int, findings: List<ProjectFinding>, baseline: BaselineSummary?, notYaml: Int = 0) =
+    private fun report(files: Int, findings: List<ProjectFinding>, baseline: BaselineSummary?, notYaml: List<String> = emptyList()) =
         SafetyReport("2026.7.0", files, findings, notYaml, baseline)
 
     private fun markdownHead(report: SafetyReport) = MarkdownSafetyReport.render(report).substringBefore("| Check | Findings |")
@@ -61,7 +61,7 @@ class BaselineReportTest : TestCase() {
     }
 
     fun `test the baseline note comes after the note on files not read as YAML`() {
-        val head = markdownHead(report(2, listOf(octal), BaselineSummary(1, 0), notYaml = 1))
+        val head = markdownHead(report(2, listOf(octal), BaselineSummary(1, 0), notYaml = listOf("huge.yml")))
         val yamlNote = head.indexOf("1 YAML file wasn't checked")
         val baselineNote = head.indexOf("1 finding accepted in the baseline")
         assertTrue(head, yamlNote > 0 && baselineNote > yamlNote)

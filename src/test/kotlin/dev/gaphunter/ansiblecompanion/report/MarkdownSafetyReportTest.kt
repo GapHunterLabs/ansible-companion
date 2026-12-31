@@ -24,7 +24,7 @@ class MarkdownSafetyReportTest : TestCase() {
                 finding("roles/web/tasks/main.yml", 6, "PACKAGE_LATEST", "Latest message."),
                 finding("site.yml", 4, "VALIDATE_CERTS_DISABLED", "Certs message."),
             ),
-            0,
+            emptyList(),
         )
         val expected = "# Ansible safety report\n\n" +
             "Ansible Companion 2026.7.0 checked 3 Ansible files and found 3 findings in 2 of them.\n\n" +
@@ -54,40 +54,46 @@ class MarkdownSafetyReportTest : TestCase() {
         val expected = "# Ansible safety report\n\n" +
             "Ansible Companion 2026.7.0 checked 2 Ansible files and found nothing to report.\n\n" +
             summaryTable(emptyMap())
-        assertEquals(expected, MarkdownSafetyReport.render(SafetyReport("2026.7.0", 2, emptyList(), 0)))
+        assertEquals(expected, MarkdownSafetyReport.render(SafetyReport("2026.7.0", 2, emptyList(), emptyList())))
     }
 
     fun `test a project without Ansible files says so`() {
         val expected = "# Ansible safety report\n\n" +
             "Ansible Companion 2026.7.0 found no Ansible files to check.\n\n" +
             summaryTable(emptyMap())
-        assertEquals(expected, MarkdownSafetyReport.render(SafetyReport("2026.7.0", 0, emptyList(), 0)))
+        assertEquals(expected, MarkdownSafetyReport.render(SafetyReport("2026.7.0", 0, emptyList(), emptyList())))
     }
 
     fun `test one file and one finding read in the singular`() {
         val text = MarkdownSafetyReport.render(
-            SafetyReport("2026.7.0", 1, listOf(finding("site.yml", 4, "RISKY_OCTAL", "Octal.")), 0),
+            SafetyReport("2026.7.0", 1, listOf(finding("site.yml", 4, "RISKY_OCTAL", "Octal.")), emptyList()),
         )
         assertTrue(text, "Ansible Companion 2026.7.0 checked 1 Ansible file and found 1 finding in it.\n" in text)
     }
 
     fun `test files the IDE doesn't read as YAML are named after the sentence`() {
-        val one = MarkdownSafetyReport.render(SafetyReport("2026.7.0", 2, emptyList(), 1))
+        val one = MarkdownSafetyReport.render(SafetyReport("2026.7.0", 2, emptyList(), listOf("a.yml")))
         assertTrue(
             one,
             "found nothing to report.\n\n1 YAML file wasn't checked because the IDE doesn't read it as YAML " +
-                "(a file over its size limit is one reason).\n\n| Check |" in one,
+                "(a file over its size limit is one reason):\n\n- `a.yml`\n\n| Check |" in one,
         )
-        val two = MarkdownSafetyReport.render(SafetyReport("2026.7.0", 2, emptyList(), 2))
-        assertTrue(two, "\n\n2 YAML files weren't checked because the IDE doesn't read them as YAML (a file over its size limit is one reason).\n\n" in two)
-        val none = MarkdownSafetyReport.render(SafetyReport("2026.7.0", 2, emptyList(), 0))
+        val odd = listOf("b/1. x|y.yml", "c/`d`\n`e``f.yml")
+        val two = MarkdownSafetyReport.render(SafetyReport("2026.7.0", 2, emptyList(), odd))
+        assertTrue(
+            two,
+            "\n\n2 YAML files weren't checked because the IDE doesn't read them as YAML (a file over its size limit is one reason):\n\n" +
+                "- `b/1. x|y.yml`\n- ```c/`d` `e``f.yml```\n\n| Check |" in two,
+        )
+        assertEquals("a backtick at either end needs a space", "`` `a` ``", MarkdownSafetyReport.codeSpan("`a`"))
+        val none = MarkdownSafetyReport.render(SafetyReport("2026.7.0", 2, emptyList(), emptyList()))
         assertFalse(none, "wasn't checked" in none || "weren't checked" in none)
     }
 
     fun `test text from the project can't add formatting, links, HTML or table cells`() {
         val path = "roles/a|b*c/tasks/x_y_.yml"
         val message = "Line one\nline | two <b>bold</b> `code` [link](u) ~~s~~ \$x\$ &amp; #h _e_ snake_case \\back"
-        val text = MarkdownSafetyReport.render(SafetyReport("2026.7.0", 1, listOf(finding(path, 7, "RISKY_SHELL_PIPE", message)), 0))
+        val text = MarkdownSafetyReport.render(SafetyReport("2026.7.0", 1, listOf(finding(path, 7, "RISKY_SHELL_PIPE", message)), emptyList()))
 
         assertTrue(text, "\n## roles/a\\|b\\*c/tasks/x_y\\_.yml\n" in text)
         val row = "| 7 | `RISKY_SHELL_PIPE` | Line one line \\| two \\<b\\>bold\\</b\\> \\`code\\` \\[link\\](u) " +
@@ -101,7 +107,7 @@ class MarkdownSafetyReportTest : TestCase() {
 
     fun `test a check the report doesn't know yet still gets its row and its findings`() {
         val text = MarkdownSafetyReport.render(
-            SafetyReport("2026.7.0", 1, listOf(finding("site.yml", 1, "SOMETHING_NEW", "New.")), 0),
+            SafetyReport("2026.7.0", 1, listOf(finding("site.yml", 1, "SOMETHING_NEW", "New.")), emptyList()),
         )
         assertTrue(text, "| `AVOID_IMPLICIT_COPY_CONTENT` |" !in text)
         assertTrue(text, "| copy content that is a dict or a list (`AVOID_IMPLICIT_COPY_CONTENT`) | 0 |\n| `SOMETHING_NEW` | 1 |\n" in text)

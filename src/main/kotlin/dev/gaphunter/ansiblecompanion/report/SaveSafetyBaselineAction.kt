@@ -11,7 +11,8 @@ import java.io.IOException
 
 /**
  * Accepts the project's current safety findings: writes them to the baseline file in the project folder, so the reports
- * exported after it list only new findings. Saving again replaces the file, which is how fixed findings leave it.
+ * exported after it list only new findings. Saving again replaces the file, which is how fixed findings leave it. The
+ * notification counts the findings it couldn't accept and names the files it couldn't check.
  * Pro: without a license the action is marked "(Pro)" and opens the license dialog; the license is asked again when it
  * runs.
  */
@@ -37,9 +38,9 @@ class SaveSafetyBaselineAction : DumbAwareAction() {
         ReportExport.commitDocuments(project)
         ReportExport.runInBackground(project, "Saving the Ansible safety baseline") { indicator ->
             val (text, type) = try {
-                val findings = ProjectSafetyScan.scan(project, root, MigrationProNotice.builtVersion(), indicator).findings
-                SafetyBaseline.save(root, findings)
-                savedMessage(findings.size) to NotificationType.INFORMATION
+                val report = ProjectSafetyScan.scan(project, root, MigrationProNotice.builtVersion(), indicator)
+                SafetyBaseline.save(root, report.findings)
+                savedMessage(report) to NotificationType.INFORMATION
             } catch (ex: IOException) {
                 "The Ansible safety baseline couldn't be saved to ${SafetyBaseline.FILE_NAME}: ${ex.message ?: ex.javaClass.simpleName}" to
                     NotificationType.ERROR
@@ -48,13 +49,21 @@ class SaveSafetyBaselineAction : DumbAwareAction() {
         }
     }
 
-    private fun savedMessage(accepted: Int): String {
-        val start = "Ansible safety baseline saved to ${SafetyBaseline.FILE_NAME}: "
-        return start + when (accepted) {
-            0 -> "no findings to accept."
-            1 -> "1 finding accepted."
+    private fun savedMessage(report: SafetyReport): String {
+        val accepted = report.findings.count(SafetyBaseline::canAccept)
+        val nameless = report.findings.size - accepted
+        val saved = when {
+            report.findings.isEmpty() -> "no findings to accept."
+            accepted == 0 -> "no findings accepted."
+            accepted == 1 -> "1 finding accepted."
             else -> "$accepted findings accepted."
         }
+        val leftOut = when (nameless) {
+            0 -> ""
+            1 -> " 1 finding wasn't accepted because its task has no name: name the task and save again."
+            else -> " $nameless findings weren't accepted because their tasks have no name: name each task and save again."
+        }
+        return "Ansible safety baseline saved to ${SafetyBaseline.FILE_NAME}: $saved$leftOut" + ReportExport.uncheckedNote(report.filesNotReadAsYaml)
     }
 
     private companion object {

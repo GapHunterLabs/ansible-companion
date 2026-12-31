@@ -78,7 +78,6 @@ class SafetyBaselineTest : TestCase() {
         val emoji = String(Character.toChars(0x1F680))
         val odd = listOf(
             user.copy(task = "say \"hi\" \\ back\nslash\ttab"),
-            user.copy(task = ""),
             user.copy(path = "roles/caf$eAcute/tasks/main.yml", task = "deploy $emoji"),
             user.copy(task = "control " + 1.toChar() + 31.toChar()),
             apt,
@@ -130,7 +129,7 @@ class SafetyBaselineTest : TestCase() {
         assertRejected("{\"version\":1,\"findings\":[],\"extra\":true}", "unknown member \"extra\"")
     }
 
-    fun `test each entry needs its four members as non-empty strings, task may be empty`() {
+    fun `test each entry needs its four members as non-empty strings`() {
         fun list(vararg entries: String) = "{\"version\":1,\"findings\":[${entries.joinToString(",")}]}"
         assertRejected(list("1"), "findings[0] must be an object")
         assertRejected(list(entryJson(), "[]"), "findings[1] must be an object")
@@ -146,7 +145,7 @@ class SafetyBaselineTest : TestCase() {
         assertRejected(list(entryJson(module = "")), "findings[0].module is empty")
         assertRejected(list("{\"path\":\"a\",\"path\":\"b\",\"check\":\"X\",\"module\":\"file\",\"task\":\"t\"}"), "findings[0].path appears twice")
         assertRejected(list(entryJson().dropLast(1) + ",\"chek\":\"X\"}"), "findings[0] has an unknown member \"chek\"")
-        assertEquals(listOf(BaselineEntry("a.yml", "X", "file", "")), parse(list(entryJson(check = "X", task = ""))))
+        assertRejected(list(entryJson(task = "")), "findings[0].task is empty")
     }
 
     fun `test the message never repeats a value from the file`() {
@@ -172,19 +171,19 @@ class SafetyBaselineTest : TestCase() {
 
     fun `test matching ignores the line, the column and the message`() {
         val moved = user.copy(line = 40, column = 9, message = "reworded")
-        val report = SafetyReport("v", 1, listOf(moved, apt), 0)
+        val report = SafetyReport("v", 1, listOf(moved, apt), emptyList())
         val applied = SafetyBaseline.apply(report, listOf(SafetyBaseline.entryOf(user)))
         assertEquals(listOf(apt), applied.findings)
         assertEquals(BaselineSummary(accepted = 1, gone = 0), applied.baseline)
     }
 
     fun `test each accepted entry leaves out one finding, and entries left over count as gone`() {
-        val twice = SafetyReport("v", 1, listOf(apt, apt.copy(line = 9)), 0)
+        val twice = SafetyReport("v", 1, listOf(apt, apt.copy(line = 9)), emptyList())
         val one = SafetyBaseline.apply(twice, listOf(SafetyBaseline.entryOf(apt)))
         assertEquals(listOf(apt.copy(line = 9)), one.findings)
         assertEquals(BaselineSummary(1, 0), one.baseline)
 
-        val once = SafetyReport("v", 1, listOf(apt), 0)
+        val once = SafetyReport("v", 1, listOf(apt), emptyList())
         val extra = SafetyBaseline.apply(once, List(3) { SafetyBaseline.entryOf(apt) })
         assertEquals(emptyList<ProjectFinding>(), extra.findings)
         assertEquals(BaselineSummary(1, 2), extra.baseline)
@@ -199,14 +198,14 @@ class SafetyBaselineTest : TestCase() {
             entry.copy(module = "user"),
             entry.copy(task = "set the password "),
         )) {
-            val applied = SafetyBaseline.apply(SafetyReport("v", 1, listOf(user), 0), listOf(other))
+            val applied = SafetyBaseline.apply(SafetyReport("v", 1, listOf(user), emptyList()), listOf(other))
             assertEquals("$other", listOf(user), applied.findings)
             assertEquals("$other", BaselineSummary(0, 1), applied.baseline)
         }
     }
 
     fun `test an empty baseline keeps every finding and the rest of the report`() {
-        val report = SafetyReport("2026.7.0", 3, listOf(user, apt), 2)
+        val report = SafetyReport("2026.7.0", 3, listOf(user, apt), listOf("huge.yml"))
         val applied = SafetyBaseline.apply(report, emptyList())
         assertEquals(report.copy(baseline = BaselineSummary(0, 0)), applied)
     }

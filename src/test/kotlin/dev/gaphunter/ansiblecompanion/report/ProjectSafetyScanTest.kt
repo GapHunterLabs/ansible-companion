@@ -52,7 +52,7 @@ class ProjectSafetyScanTest : BasePlatformTestCase() {
         )
         assertEquals("three Ansible files, one of them clean", 3, report.filesChecked)
         assertEquals("1.2.3", report.toolVersion)
-        assertEquals(0, report.filesNotReadAsYaml)
+        assertEquals(emptyList<String>(), report.filesNotReadAsYaml)
     }
 
     fun `test each finding carries the message the editor shows`() {
@@ -72,7 +72,7 @@ class ProjectSafetyScanTest : BasePlatformTestCase() {
 
         assertEquals(emptyList<String>(), brief(report))
         assertEquals("nothing here is Ansible", 0, report.filesChecked)
-        assertEquals(0, report.filesNotReadAsYaml)
+        assertEquals(emptyList<String>(), report.filesNotReadAsYaml)
     }
 
     fun `test both YAML extensions count, in any letter case`() {
@@ -116,7 +116,7 @@ class ProjectSafetyScanTest : BasePlatformTestCase() {
         val report = scan()
         assertEquals(0, report.filesChecked)
         assertEquals(emptyList<ProjectFinding>(), report.findings)
-        assertEquals(0, report.filesNotReadAsYaml)
+        assertEquals(emptyList<String>(), report.filesNotReadAsYaml)
     }
 
     fun `test an empty file and a broken one are checked without an error`() {
@@ -126,13 +126,13 @@ class ProjectSafetyScanTest : BasePlatformTestCase() {
     }
 
     // Over the IDE's size limit for code insight (2,500 KB by default) a file has no YAML PSI, so no check could run.
-    fun `test a YAML file the IDE doesn't read as YAML is counted, not checked`() {
+    fun `test a YAML file the IDE doesn't read as YAML is named, not checked`() {
         add("roles/web/tasks/huge.yml", ROLE_TASKS + "# filler\n".repeat(300_000))
         add("roles/web/tasks/main.yml", ROLE_TASKS)
         val report = scan()
         assertEquals(ROLE_TASKS_FOUND, brief(report))
         assertEquals(1, report.filesChecked)
-        assertEquals(1, report.filesNotReadAsYaml)
+        assertEquals(listOf("roles/web/tasks/huge.yml"), report.filesNotReadAsYaml)
     }
 
     fun `test a canceled scan stops instead of reporting part of the project`() {

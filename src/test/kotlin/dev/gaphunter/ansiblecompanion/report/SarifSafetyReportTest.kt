@@ -21,7 +21,7 @@ class SarifSafetyReportTest : TestCase() {
             finding("site.yml", 4, 7, "VALIDATE_CERTS_DISABLED", "Certs message."),
             finding("site.yml", 4, 7, "RISKY_FILE_PERMISSIONS", "Mode message."),
         ),
-        0,
+        emptyList(),
     )
 
     private fun parse(report: SafetyReport): JsonObject = JsonParser.parseString(SarifSafetyReport.render(report)).asJsonObject
@@ -70,7 +70,7 @@ class SarifSafetyReportTest : TestCase() {
     }
 
     fun `test a project with nothing to report still has an empty list of results`() {
-        val run = run(parse(SafetyReport("2026.7.0", 2, emptyList(), 0)))
+        val run = run(parse(SafetyReport("2026.7.0", 2, emptyList(), emptyList())))
         assertEquals(0, run.getAsJsonArray("results").size())
         assertEquals(9, run.getAsJsonObject("tool").getAsJsonObject("driver").getAsJsonArray("rules").size())
     }
@@ -84,7 +84,7 @@ class SarifSafetyReportTest : TestCase() {
             "",
         )
         for (message in messages) {
-            val report = SafetyReport("2026.7.0", 1, listOf(finding("a.yml", 1, 1, "RISKY_OCTAL", message)), 0)
+            val report = SafetyReport("2026.7.0", 1, listOf(finding("a.yml", 1, 1, "RISKY_OCTAL", message)), emptyList())
             val result = run(parse(report)).getAsJsonArray("results").single().asJsonObject
             assertEquals(message, result.getAsJsonObject("message").get("text").asString)
         }
@@ -100,7 +100,7 @@ class SarifSafetyReportTest : TestCase() {
     }
 
     fun `test a check the report doesn't know yet gets its own rule`() {
-        val report = SafetyReport("2026.7.0", 1, listOf(finding("a.yml", 1, 1, "SOMETHING_NEW", "New.")), 0)
+        val report = SafetyReport("2026.7.0", 1, listOf(finding("a.yml", 1, 1, "SOMETHING_NEW", "New.")), emptyList())
         val run = run(parse(report))
         val ids = run.getAsJsonObject("tool").getAsJsonObject("driver").getAsJsonArray("rules").map { it.asJsonObject.get("id").asString }
         assertEquals(SafetyChecks.TITLES.keys.toList() + "SOMETHING_NEW", ids)

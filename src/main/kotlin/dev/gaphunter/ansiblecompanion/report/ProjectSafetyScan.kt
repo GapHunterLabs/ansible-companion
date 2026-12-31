@@ -15,7 +15,6 @@ import dev.gaphunter.ansiblecompanion.detection.AnsiblePsiFiles
 import dev.gaphunter.ansiblecompanion.security.AnsibleSecurityAnnotator
 import dev.gaphunter.ansiblecompanion.security.AnsibleTaskExtractor
 import org.jetbrains.yaml.psi.YAMLFile
-import org.jetbrains.yaml.psi.YAMLScalar
 import org.jetbrains.yaml.psi.YAMLSequenceItem
 
 /**
@@ -31,7 +30,7 @@ object ProjectSafetyScan {
     fun scan(project: Project, root: VirtualFile, toolVersion: String, indicator: ProgressIndicator?): SafetyReport {
         val candidates = inReadAction { yamlFilesUnder(project, root, indicator) }
         var checked = 0
-        var notYaml = 0
+        val notYaml = mutableListOf<String>()
         val findings = mutableListOf<ProjectFinding>()
         for ((index, file) in candidates.withIndex()) {
             checkCanceled(indicator)
@@ -44,7 +43,7 @@ object ProjectSafetyScan {
                     checked++
                     findings += result.findings
                 }
-                FileResult.NotYaml -> notYaml++
+                FileResult.NotYaml -> notYaml += path
                 FileResult.Skipped -> Unit
             }
         }
@@ -72,9 +71,8 @@ object ProjectSafetyScan {
         val findings = PsiTreeUtil.findChildrenOfType(psiFile, YAMLSequenceItem::class.java).flatMap { item ->
             val (anchor, found) = annotator.computeFindings(item) ?: return@flatMap emptyList()
             val position = StringUtil.offsetToLineColumn(text, anchor.textRange.startOffset)
-            val module = AnsibleTaskExtractor.extract(item).moduleName.orEmpty()
-            val task = (item.keysValues.firstOrNull { it.keyText == "name" }?.value as? YAMLScalar)?.textValue.orEmpty()
-            found.map { ProjectFinding(path, position.line + 1, position.column + 1, it.kind, it.message, module, task) }
+            val task = AnsibleTaskExtractor.extract(item)
+            found.map { ProjectFinding(path, position.line + 1, position.column + 1, it.kind, it.message, task.moduleName.orEmpty(), task.name) }
         }
         return FileResult.Checked(findings)
     }
