@@ -36,13 +36,17 @@ object ProGate {
 
     private fun keepsMovedFeatures(): Boolean = safely { legacyCheck() }
 
-    /** What [check] says: `null` while the license service isn't ready, `false` when the check throws. */
-    internal fun answer(check: () -> Boolean?): Boolean? =
+    /**
+     * What [check] says: `null` while the license service isn't ready, `false` when the check throws. [onFailure] is
+     * called then, to tell that `false` from one the service gave.
+     */
+    internal fun answer(check: () -> Boolean?, onFailure: () -> Unit = {}): Boolean? =
         try {
             check()
         } catch (e: ProcessCanceledException) {
             throw e
         } catch (e: Exception) {
+            onFailure()
             false
         }
 
@@ -67,6 +71,8 @@ object ProGate {
  *   does everything else from then on.
  * - When the answer changes from the one given before, highlighting is restarted in every open project, so what was
  *   drawn without the license (or with it) is drawn again. The first answer restarts nothing.
+ * - Two questions can be waiting at once, and their answers can arrive in either order. An answer that arrives after a
+ *   definite answer to a later question is discarded, and its caller gets the later one.
  */
 object LicenseCache {
     private const val TTL_MS = 60_000L
@@ -90,6 +96,15 @@ object LicenseCache {
     /** The answer given last, to tell a change; `null` before the first one. */
     private var served: Boolean? = null
 
+    /** How many times the license was asked: each question takes the next number before it is asked. */
+    private var questions = 0L
+
+    /** The number of the latest question that got a definite answer. */
+    private var latestAnswered = 0L
+
+    /** Whether the last answer was a `false` that the license service gave, not a check that threw. */
+    private var refused = false
+
     fun isLicensedNow(): Boolean {
         val check = ProGate.licenseCheck
         val now = clock()
@@ -102,23 +117,35 @@ object LicenseCache {
     /** Asks the license at once, for an action the user runs, and keeps the answer for everything else. */
     fun checkNow(): Boolean = ask(ProGate.licenseCheck, clock())
 
+    /**
+     * True only when the last answer was a definite no from the license service. A service that isn't ready yet and a
+     * check that failed also count as no license, but they don't say that the user has none.
+     */
+    fun knownUnlicensed(): Boolean = synchronized(lock) { refused }
+
     /** Forgets the kept answer and the last one given; the next call asks again and restarts nothing. */
     fun reset() {
         synchronized(lock) {
             kept = false
             served = null
+            refused = false
         }
     }
 
     private fun ask(check: () -> Boolean?, now: Long): Boolean {
-        val answer = ProGate.answer(check)
+        val question = synchronized(lock) { ++questions }
+        var failed = false
+        val answer = ProGate.answer(check) { failed = true }
         val value = answer == true
         val changed: Boolean
         synchronized(lock) {
+            if (question < latestAnswered) return cachedValue
+            if (answer != null) latestAnswered = question
             cachedValue = value
             answeredBy = check
             checkedAtMs = now
             kept = answer != null
+            refused = answer == false && !failed
             changed = served != null && served != value
             served = value
         }

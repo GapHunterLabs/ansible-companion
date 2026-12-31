@@ -12,6 +12,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiElementVisitor
 import dev.gaphunter.ansiblecompanion.detection.AnsiblePsiFiles
 import dev.gaphunter.ansiblecompanion.detection.YamlScalarText
+import dev.gaphunter.ansiblecompanion.licensing.LicenseCache
 import dev.gaphunter.ansiblecompanion.licensing.MigrationProNotice
 import dev.gaphunter.ansiblecompanion.licensing.ProGate
 import org.jetbrains.yaml.psi.YAMLKeyValue
@@ -40,9 +41,12 @@ class AnsibleLegacyFactVariableInspection : LocalInspectionTool() {
         // Asked once per highlighting pass of a file, not once per scalar, and the license through the shared cache.
         if (ProGate.allowsMovedFeaturesCached()) return reportingVisitor(holder)
         // Without a license nothing shows in the editor. In the editor only, and until this project has had it for
-        // this version, the first deprecated variable found shows one notice instead.
+        // this version, the first deprecated variable found shows one notice instead. It waits for a definite no: while
+        // the IDE starts, the license service hasn't answered yet, and whoever has a license must not be offered one.
         val project = holder.project
-        if (!isOnTheFly || MigrationProNotice.alreadyShown(project)) return PsiElementVisitor.EMPTY_VISITOR
+        if (!isOnTheFly || !LicenseCache.knownUnlicensed() || MigrationProNotice.alreadyShown(project)) {
+            return PsiElementVisitor.EMPTY_VISITOR
+        }
         return object : PsiElementVisitor() {
             override fun visitElement(element: PsiElement) {
                 if (element !is YAMLScalar) return

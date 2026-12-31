@@ -141,6 +141,67 @@ class LicenseCacheTest {
         assertEquals(2, calls)
     }
 
+    /**
+     * A check whose first question is still waiting when a second one, asked inside it, gets [newer]; then the first one
+     * gets [older]. Any question after those gets [later].
+     */
+    private fun lateAnswer(older: Boolean?, newer: Boolean?, later: Boolean? = newer) {
+        ProGate.licenseCheck = {
+            calls++
+            when (calls) {
+                1 -> {
+                    LicenseCache.checkNow()
+                    older
+                }
+                2 -> newer
+                else -> later
+            }
+        }
+    }
+
+    @Test
+    fun `a no that arrives late doesn't replace a newer yes`() {
+        lateAnswer(older = false, newer = true)
+        assertTrue("the late question gives the newer answer", LicenseCache.isLicensedNow())
+        assertTrue("and the newer answer stays", LicenseCache.isLicensedNow())
+        assertEquals("kept, not asked again", 2, calls)
+        assertEquals("the discarded answer restarts nothing", 0, restarts)
+    }
+
+    @Test
+    fun `a yes that arrives late doesn't replace a newer no`() {
+        lateAnswer(older = true, newer = false)
+        assertFalse(LicenseCache.isLicensedNow())
+        assertFalse(LicenseCache.isLicensedNow())
+        assertEquals(2, calls)
+        assertEquals(0, restarts)
+    }
+
+    @Test
+    fun `a service that wasn't ready doesn't make a newer answer be asked again`() {
+        lateAnswer(older = null, newer = true, later = false)
+        assertTrue(LicenseCache.isLicensedNow())
+        assertTrue("still the newer answer", LicenseCache.isLicensedNow())
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun `a definite answer counts when the newer question had none`() {
+        lateAnswer(older = true, newer = null, later = false)
+        assertTrue(LicenseCache.isLicensedNow())
+        assertTrue("kept for the minute", LicenseCache.isLicensedNow())
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun `answers that arrive in order each replace the one before`() {
+        answers(true, false, true)
+        assertTrue(LicenseCache.checkNow())
+        assertFalse(LicenseCache.checkNow())
+        assertTrue(LicenseCache.checkNow())
+        assertEquals(2, restarts)
+    }
+
     @Test
     fun `a restart that fails doesn't change the answer`() {
         LicenseCache.onChange = { restarts++; throw IllegalStateException("no project") }
