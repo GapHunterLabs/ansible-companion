@@ -94,14 +94,15 @@ class ReadmeFeatureTiersTest {
         val phrase = "${NUMBER_WORDS[fixed.size]} of the ${NUMBER_WORDS[checked.size]}"
         val intro = readme.substringBefore("\n## ")
         val changelog = File("CHANGELOG.md").readText().replace("\r\n", "\n")
-        val unreleased = section(changelog, "## [Unreleased]")
-        assertNotNull("CHANGELOG.md has no [Unreleased] section", unreleased)
+        // The versions go from the newest down, and the entry moves from [Unreleased] to its version at the release.
+        val newestCount = Regex("""quick\s+fixes\s+for\s+(\w+\s+of\s+the\s+\w+)""", RegexOption.IGNORE_CASE).find(changelog)
+        assertNotNull("CHANGELOG.md doesn't say how many checks have a quick fix", newestCount)
+        assertEquals("the newest count in CHANGELOG.md", phrase, newestCount!!.groupValues[1].replace(Regex("\\s+"), " ").lowercase())
         val description = xml.substringAfter("<description>", "").substringBefore("</description>", "")
         mapOf(
             "the README opening" to intro,
             "the README free section" to section(readme, FREE_CHECKS)!!,
             "the plugin.xml description" to description,
-            "the [Unreleased] changelog" to unreleased!!,
         ).forEach { (where, text) ->
             assertTrue("$where doesn't say quick fixes for '$phrase'", Regex("""quick fixes[^.]*\b${Regex.escape(phrase)}\b""", RegexOption.IGNORE_CASE).containsMatchIn(text.replace('\n', ' ')))
         }

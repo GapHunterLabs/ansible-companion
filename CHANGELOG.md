@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [2026.7.0] - 2026-12-31
+
 ### Added
 
 - **Quick fixes for six of the nine safety checks (Pro).** From a warning's
@@ -528,7 +530,8 @@
   YAML.
 - Role support, multi-environment variable preview.
 
-[Unreleased]: https://github.com/GapHunterLabs/ansible-companion/compare/2026.6.2...HEAD
+[Unreleased]: https://github.com/GapHunterLabs/ansible-companion/compare/2026.7.0...HEAD
+[2026.7.0]: https://github.com/GapHunterLabs/ansible-companion/compare/2026.6.2...2026.7.0
 [2026.6.2]: https://github.com/GapHunterLabs/ansible-companion/compare/2026.6.1...2026.6.2
 [2026.6.1]: https://github.com/GapHunterLabs/ansible-companion/compare/2026.6.0...2026.6.1
 [2026.6.0]: https://github.com/GapHunterLabs/ansible-companion/compare/2026.5.0...2026.6.0
