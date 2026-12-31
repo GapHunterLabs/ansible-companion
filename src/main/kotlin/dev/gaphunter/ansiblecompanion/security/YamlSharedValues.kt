@@ -1,6 +1,9 @@
 package dev.gaphunter.ansiblecompanion.security
 
+import com.intellij.psi.util.CachedValueProvider
+import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiTreeUtil
+import dev.gaphunter.ansiblecompanion.detection.YamlScalarText
 import org.jetbrains.yaml.psi.YAMLAlias
 import org.jetbrains.yaml.psi.YAMLAnchor
 import org.jetbrains.yaml.psi.YAMLDocument
@@ -37,15 +40,13 @@ internal class YamlSharedValues {
 
     private val inProgress = HashSet<YAMLMapping>()
 
-    private val anchorsOf = IdentityHashMap<YAMLDocument, List<YAMLAnchor>>()
-
     /** [value] itself, or the value its alias stands for; null when it has none. */
     fun resolve(value: YAMLValue?): YAMLValue? {
-        var current = value
+        var current = YamlScalarText.unwrap(value)
         var hops = 0
         while (current is YAMLAlias) {
             if (++hops > MAX_ALIAS_HOPS || !step()) return incomplete()
-            current = anchoredValue(current) ?: return incomplete()
+            current = YamlScalarText.unwrap(anchoredValue(current)) ?: return incomplete()
         }
         return current
     }
@@ -100,10 +101,22 @@ internal class YamlSharedValues {
     private fun anchoredValue(alias: YAMLAlias): YAMLValue? {
         val name = alias.aliasName
         val document = PsiTreeUtil.getParentOfType(alias, YAMLDocument::class.java) ?: return null
-        val anchors = anchorsOf.getOrPut(document) { PsiTreeUtil.findChildrenOfType(document, YAMLAnchor::class.java).toList() }
         val start = alias.textRange.startOffset
-        return anchors.lastOrNull { it.name == name && it.textRange.startOffset < start }?.markedValue
+        return anchorsOf(document)[name]?.lastOrNull { it.start < start }?.anchor?.markedValue
     }
+
+    private class AnchorAt(val start: Int, val anchor: YAMLAnchor)
+
+    /**
+     * The anchors of [document] by name, in the order they are written. Every task with an alias asks for them, so they
+     * are kept until the file changes: finding them again for each task of a long file took seconds.
+     */
+    private fun anchorsOf(document: YAMLDocument): Map<String, List<AnchorAt>> =
+        CachedValuesManager.getCachedValue(document) {
+            val byName = PsiTreeUtil.findChildrenOfType(document, YAMLAnchor::class.java)
+                .groupBy({ it.name.orEmpty() }, { AnchorAt(it.textRange.startOffset, it) })
+            CachedValueProvider.Result.create(byName, document.containingFile)
+        }
 
     private fun step(): Boolean = ++steps <= MAX_STEPS
 

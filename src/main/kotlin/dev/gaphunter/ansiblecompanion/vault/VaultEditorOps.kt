@@ -16,6 +16,7 @@ import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
+import dev.gaphunter.ansiblecompanion.detection.YamlScalarText
 import org.jetbrains.yaml.YAMLLanguage
 import org.jetbrains.yaml.YAMLTokenTypes
 import org.jetbrains.yaml.psi.YAMLAnchor
@@ -142,7 +143,7 @@ object VaultEditorOps {
         val value = yamlFile(project, document)?.let { designate(it, document, trimmed) }
         if (value != null && value.tag == VAULT_TAG) {
             value.problem?.let { throw Refused(it) }
-            val vaultText = value.scalar.textValue
+            val vaultText = YamlScalarText.valueOf(value.scalar)
             if (!AnsibleVaultCipher.looksEncrypted(vaultText)) throw Refused(SELECT_VAULT)
             return Plan(document.modificationStamp, value.start, value.end, vaultText, value.slot)
         }
@@ -359,7 +360,7 @@ object VaultEditorOps {
      * without a final line break has none.
      */
     internal fun yamlValue(scalar: YAMLScalar): String? {
-        val text = scalar.textValue
+        val text = YamlScalarText.valueOf(scalar)
         if (scalar !is YAMLBlockScalar) return text
         val header = blockHeader(scalar) ?: return null
         if ('+' in header || misreadLines(scalar) != null) return null

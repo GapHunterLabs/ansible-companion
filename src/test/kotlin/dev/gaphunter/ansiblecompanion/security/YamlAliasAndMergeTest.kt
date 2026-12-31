@@ -1,5 +1,7 @@
 package dev.gaphunter.ansiblecompanion.security
 
+import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import org.jetbrains.yaml.psi.YAMLScalar
@@ -24,6 +26,44 @@ class YamlAliasAndMergeTest : BasePlatformTestCase() {
 
     private fun kinds(yaml: String): List<String> =
         AnsibleSecurityAnnotator().computeFindings(task(yaml))?.second.orEmpty().map { it.kind }
+
+    // ---------- a long file ----------
+
+    fun `test a file with an alias in each of a thousand tasks is read in a moment`() {
+        val yaml = buildString {
+            append("- name: first\n  ansible.builtin.file:\n    path: /a\n    state: touch\n    mode: &mode \"0644\"\n")
+            repeat(1_000) { append("- name: t$it\n  ansible.builtin.file:\n    path: /a$it\n    state: touch\n    mode: *mode\n") }
+        }
+        val file = myFixture.configureByText("main.yml", yaml)
+        val items = PsiTreeUtil.findChildrenOfType(file, YAMLSequenceItem::class.java).toList()
+        assertEquals("precondition", 1_001, items.size)
+        val annotator = AnsibleSecurityAnnotator()
+        val start = System.nanoTime()
+        val found = items.flatMap { annotator.computeFindings(it)?.second.orEmpty() }
+        val elapsed = (System.nanoTime() - start) / 1_000_000
+        assertEquals("every alias is read", emptyList<String>(), found.map { it.kind })
+        // Reading the anchors again for each task took over ten seconds here; once per file takes a tenth of one.
+        assertTrue("$elapsed ms", elapsed < 4_000)
+    }
+
+    fun `test an anchor changed in the editor is read again`() {
+        fun yaml(mode: String) = "- name: first\n  ansible.builtin.file:\n    path: /a\n    state: touch\n    mode: &mode $mode\n" +
+            "- name: t\n  ansible.builtin.file:\n    path: /b\n    state: touch\n    mode: *mode\n"
+        val file = myFixture.configureByText("main.yml", yaml("\"0644\""))
+        val annotator = AnsibleSecurityAnnotator()
+        fun kindsNow() = PsiTreeUtil.findChildrenOfType(file, YAMLSequenceItem::class.java)
+            .map { item -> annotator.computeFindings(item)?.second.orEmpty().map { it.kind } }
+        assertEquals("precondition", listOf(emptyList<String>(), emptyList()), kindsNow())
+        val document = myFixture.editor.document
+        val at = document.text.indexOf("\"0644\"")
+        WriteCommandAction.runWriteCommandAction(project) { document.replaceString(at, at + "\"0644\"".length, "644") }
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+        assertEquals("the alias has the new value", listOf(listOf("RISKY_OCTAL"), listOf("RISKY_OCTAL")), kindsNow())
+        val anchor = document.text.indexOf("&mode ")
+        WriteCommandAction.runWriteCommandAction(project) { document.deleteString(anchor, anchor + "&mode ".length) }
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+        assertEquals("an alias whose anchor is gone can't be read, so nothing is said about it", listOf(listOf("RISKY_OCTAL"), emptyList()), kindsNow())
+    }
 
     // ---------- an alias in place of the arguments ----------
 

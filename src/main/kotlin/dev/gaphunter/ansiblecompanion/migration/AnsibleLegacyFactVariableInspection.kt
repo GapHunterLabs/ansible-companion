@@ -11,6 +11,7 @@ import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiElementVisitor
 import dev.gaphunter.ansiblecompanion.detection.AnsiblePsiFiles
+import dev.gaphunter.ansiblecompanion.detection.YamlScalarText
 import dev.gaphunter.ansiblecompanion.licensing.MigrationProNotice
 import dev.gaphunter.ansiblecompanion.licensing.ProGate
 import org.jetbrains.yaml.psi.YAMLKeyValue
@@ -93,14 +94,17 @@ class AnsibleLegacyFactVariableInspection : LocalInspectionTool() {
     companion object {
         /** Legacy fact variables in [scalar], as ranges relative to the scalar element (quotes included in the offsets). */
         fun hitsIn(scalar: YAMLScalar): List<LegacyFactHit> {
-            val raw = scalar.text
-            if (!raw.contains("ansible_")) return emptyList()
+            val written = scalar.text
+            if (!written.contains("ansible_")) return emptyList()
             val file = scalar.containingFile ?: return emptyList()
             val virtualFile = file.virtualFile ?: file.originalFile.virtualFile ?: return emptyList()
             if (!AnsiblePsiFiles.isAnsible(file, virtualFile)) return emptyList()
+            // The text of the scalar comes after its anchor and its tag, which hold no expression.
+            val start = YamlScalarText.startOffset(scalar) - scalar.textRange.startOffset
+            val raw = written.substring(start)
             val quoted = scalar is YAMLQuotedText && raw.length >= 2
             val inner = if (quoted) raw.substring(1, raw.length - 1) else raw
-            val shift = if (quoted) 1 else 0
+            val shift = start + if (quoted) 1 else 0
             return LegacyFactVariableDetector.find(inner, isBareExpression(scalar))
                 .map { LegacyFactHit(it.start + shift, it.end + shift, it.variable) }
         }

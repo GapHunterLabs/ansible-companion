@@ -6,6 +6,7 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiManager
 import com.intellij.psi.util.PsiTreeUtil
+import dev.gaphunter.ansiblecompanion.detection.YamlScalarText
 import dev.gaphunter.ansiblecompanion.licensing.LicenseCache
 import org.jetbrains.yaml.psi.YAMLKeyValue
 import org.jetbrains.yaml.psi.YAMLScalar
@@ -76,7 +77,7 @@ class AnsibleRoleGotoDeclarationHandler(
         if (sequenceItem != null && sequenceItem.value == scalar) {
             val ownerKey = PsiTreeUtil.getParentOfType(sequenceItem, YAMLKeyValue::class.java)
             if (ownerKey?.keyText == "roles") {
-                return scalar.textValue.takeIf { it.isNotBlank() }
+                return YamlScalarText.valueOf(scalar).takeIf { it.isNotBlank() }
             }
         }
 
@@ -87,7 +88,7 @@ class AnsibleRoleGotoDeclarationHandler(
         if (keyValue.keyText == "name") {
             val moduleKey = PsiTreeUtil.getParentOfType(keyValue, YAMLKeyValue::class.java)
             if (moduleKey?.keyText in ROLE_MODULES) {
-                return scalar.textValue.takeIf { it.isNotBlank() }
+                return YamlScalarText.valueOf(scalar).takeIf { it.isNotBlank() }
             }
         }
 
@@ -95,7 +96,7 @@ class AnsibleRoleGotoDeclarationHandler(
         if (keyValue.keyText == "role" || keyValue.keyText == "name") {
             val item = keyValue.parentMapping?.parent as? YAMLSequenceItem
             if (item != null && PsiTreeUtil.getParentOfType(item, YAMLKeyValue::class.java)?.keyText == "roles") {
-                return scalar.textValue.takeIf { it.isNotBlank() }
+                return YamlScalarText.valueOf(scalar).takeIf { it.isNotBlank() }
             }
         }
 

@@ -1,9 +1,12 @@
 package dev.gaphunter.ansiblecompanion.fixes
 
+import com.intellij.psi.util.PsiTreeUtil
+import dev.gaphunter.ansiblecompanion.detection.YamlScalarText
 import dev.gaphunter.ansiblecompanion.security.AnsibleBoolean
 import dev.gaphunter.ansiblecompanion.security.AnsibleTaskExtractor
 import dev.gaphunter.ansiblecompanion.security.AnsibleTaskKeywords
 import dev.gaphunter.ansiblecompanion.security.KeyValueArguments
+import org.jetbrains.yaml.psi.YAMLBlockScalar
 import org.jetbrains.yaml.psi.YAMLKeyValue
 import org.jetbrains.yaml.psi.YAMLMapping
 import org.jetbrains.yaml.psi.YAMLQuotedText
@@ -23,9 +26,13 @@ data class SafetyFix(val text: String, val edits: List<TextEdit>)
  * - a file or directory created without a mode: a choice of two modes ([fixesFor]), never applied by Fix all.
  *
  * None wherever the fix would have to guess: a templated or empty `no_log`, a task written as a flow mapping (there's
- * no line to add), a mode with an 8 or a 9, or a key=value module line that is quoted or spans lines. The warning
- * stays and nothing is changed. The checks without a fix need a decision only the author can make: the commit to pin,
- * the shell to run a pipeline in, the text to write.
+ * no line to add), a mode with an 8 or a 9, or a key=value module line that is quoted or spans lines. Nor for an update
+ * of every package (`name: "*"`), where `state: present` asks for something else. The warning stays and nothing is
+ * changed. The checks without a fix need a decision only the author can make: the commit to pin, the shell to run a
+ * pipeline in, the text to write.
+ *
+ * What a fix doesn't mean to change stays: the anchor and the tag of the value it replaces, which other tasks may use
+ * through an alias, and the trailing blank lines of a `|+` block it adds a line after.
  *
  * An argument is fixed where Ansible reads it, the way [AnsibleTaskExtractor] merges them: one written on the module
  * wins over a key=value one, which wins over `args:`; within one mapping the last duplicate wins. When that place
@@ -33,6 +40,9 @@ data class SafetyFix(val text: String, val edits: List<TextEdit>)
  */
 object SafetyFixPlanner {
     private const val RISKY_FILE_PERMISSIONS = "RISKY_FILE_PERMISSIONS"
+
+    /** The argument that names the packages, and its two aliases. */
+    private val PACKAGE_NAME_ARGUMENTS = listOf("name", "pkg", "package")
 
     private val FILE_MODES = listOf("0644" to "everyone can read", "0600" to "owner only")
     private val DIRECTORY_MODES = listOf("0755" to "everyone can read and enter", "0700" to "owner only")
@@ -52,22 +62,36 @@ object SafetyFixPlanner {
             if (AnsibleBoolean.parse(written.value) == false) "true" else null
         }
         "RISKY_OCTAL" -> octalMode(item)
-        "PACKAGE_LATEST" -> replaceArgument(item, "state", "Use state: present") { written ->
+        "PACKAGE_LATEST" -> if (updatesEveryPackage(item)) null else replaceArgument(item, "state", "Use state: present") { written ->
             if (written.value.trim().lowercase() == "latest") "present" else null
         }
         else -> null
+    }
+
+    /**
+     * Whether the task names every package rather than some: `*`, alone or among others, and `all` for Chocolatey. With
+     * `state: latest` that updates what is installed; with `present`, apt and dnf look for a package to install and
+     * Chocolatey's module fails.
+     */
+    private fun updatesEveryPackage(item: YAMLSequenceItem): Boolean {
+        val task = AnsibleTaskExtractor.extract(item)
+        val every = if (task.moduleName?.substringAfterLast('.') == "win_chocolatey") "all" else "*"
+        return PACKAGE_NAME_ARGUMENTS.any { argument ->
+            (task.listParameters[argument].orEmpty() + listOfNotNull(task.parameters[argument]))
+                .any { names -> names.split(',').any { it.trim().equals(every, ignoreCase = true) } }
+        }
     }
 
     private fun noLog(item: YAMLSequenceItem): SafetyFix? {
         val task = item.value as? YAMLMapping ?: return null
         // A flow mapping task: neither a key to set nor a line to add is guessed at.
         if (task.text.startsWith("{")) return null
-        // The extractor reads the first no_log key, so that is the one to set.
-        val existing = item.keysValues.firstOrNull { it.keyText == "no_log" }
+        // Of two no_log keys Ansible reads the last one, so that is the one to set.
+        val existing = item.keysValues.lastOrNull { it.keyText == "no_log" }
         if (existing != null) {
-            val scalar = existing.value as? YAMLScalar ?: return null
-            if (AnsibleBoolean.parse(scalar.textValue) != false) return null
-            return SafetyFix("Set no_log: true", listOf(TextEdit(scalar.textRange.startOffset, scalar.textRange.endOffset, "true")))
+            val scalar = YamlScalarText.unwrap(existing.value) as? YAMLScalar ?: return null
+            if (AnsibleBoolean.parse(YamlScalarText.valueOf(scalar)) != false) return null
+            return SafetyFix("Set no_log: true", listOf(TextEdit(YamlScalarText.startOffset(scalar), scalar.textRange.endOffset, "true")))
         }
         val edit = newLastKey(task, "no_log: true") ?: return null
         return SafetyFix("Add no_log: true", listOf(edit))
@@ -82,9 +106,9 @@ object SafetyFixPlanner {
     private fun modeChoices(item: YAMLSequenceItem): List<SafetyFix> {
         val keyValues = item.keysValues
         val module = AnsibleTaskKeywords.moduleKeyAmong(keyValues.map { it.keyText }) ?: return emptyList()
-        val moduleValue = keyValues.first { it.keyText == module }.value
+        val moduleValue = keyValues.last { it.keyText == module }.value
         val moduleArguments = moduleValue as? YAMLMapping
-        val args = keyValues.firstOrNull { it.keyText == "args" }?.value as? YAMLMapping
+        val args = keyValues.lastOrNull { it.keyText == "args" }?.value as? YAMLMapping
         if (listOfNotNull(moduleArguments, args).any { mapping -> mapping.keyValues.any { it.keyText == "mode" } }) return emptyList()
         val target = moduleArguments ?: args?.takeIf { moduleValue == null } ?: return emptyList()
         val state = AnsibleTaskExtractor.extract(item).parameters["state"]?.trim()?.lowercase()
@@ -126,7 +150,10 @@ object SafetyFixPlanner {
         return SafetyFix(fixText, listOf(TextEdit(written.start, written.end, newValue)))
     }
 
-    /** Where an argument's value is written: its absolute range (quotes included), its text, and its scalar if it is one. */
+    /**
+     * Where an argument's value is written: its absolute range (quotes included, its anchor and its tag not), its text,
+     * and its scalar if it is one.
+     */
     private data class Written(val start: Int, val end: Int, val value: String, val scalar: YAMLScalar?)
 
     /**
@@ -136,18 +163,18 @@ object SafetyFixPlanner {
     private fun argumentWhereAnsibleReadsIt(item: YAMLSequenceItem, name: String): Written? {
         val keyValues = item.keysValues
         val module = AnsibleTaskKeywords.moduleKeyAmong(keyValues.map { it.keyText }) ?: return null
-        val moduleValue = keyValues.first { it.keyText == module }.value
+        val moduleValue = keyValues.last { it.keyText == module }.value
         scalarArgument(moduleValue as? YAMLMapping, name)?.let { return it }
         if (moduleValue is YAMLScalar && module.substringAfterLast('.') !in AnsibleTaskExtractor.RAW_COMMAND_MODULES) {
             if (KeyValueArguments.parse(moduleValue.textValue).containsKey(name)) return freeFormArgument(moduleValue, name)
         }
-        return scalarArgument(keyValues.firstOrNull { it.keyText == "args" }?.value as? YAMLMapping, name)
+        return scalarArgument(keyValues.lastOrNull { it.keyText == "args" }?.value as? YAMLMapping, name)
     }
 
     private fun scalarArgument(mapping: YAMLMapping?, name: String): Written? {
-        val keyValue: YAMLKeyValue = mapping?.keyValues?.lastOrNull { it.keyText == name && it.value is YAMLScalar } ?: return null
-        val scalar = keyValue.value as YAMLScalar
-        return Written(scalar.textRange.startOffset, scalar.textRange.endOffset, scalar.textValue, scalar)
+        val keyValue: YAMLKeyValue = mapping?.keyValues?.lastOrNull { it.keyText == name && YamlScalarText.unwrap(it.value) is YAMLScalar } ?: return null
+        val scalar = YamlScalarText.unwrap(keyValue.value) as YAMLScalar
+        return Written(YamlScalarText.startOffset(scalar), scalar.textRange.endOffset, YamlScalarText.valueOf(scalar), scalar)
     }
 
     /**
@@ -176,6 +203,10 @@ object SafetyFixPlanner {
     /**
      * Where to add a line after key [last]: the end of the line its value ends on, after any comment there. Null if
      * something other than a comment follows the value on that line.
+     *
+     * When the value ends in a block, the line goes where it changes none of the block's text. A block that keeps its
+     * trailing blank lines (`|+`) gets it after them. One that ends the file with no line break would take the new
+     * line's break as its own, unless it drops its last one (`|-`), so there is no place for it: null.
      */
     private fun lineEndAfter(text: CharSequence, last: YAMLKeyValue): Int? {
         var end = last.textRange.endOffset
@@ -184,8 +215,28 @@ object SafetyFixPlanner {
         while (lineEnd < text.length && text[lineEnd] != '\n') lineEnd++
         val rest = text.subSequence(end, lineEnd).trim()
         if (rest.isNotEmpty() && rest[0] != '#') return null
+        val header = blockHeaderAt(text, last, end - 1) ?: return lineEnd
+        if ('-' !in header && lineEnd == text.length) return null
+        if ('+' in header) {
+            var next = nextNewline(text, lineEnd + 1)
+            while (next != null && text.subSequence(lineEnd + 1, next).isBlank()) {
+                lineEnd = next
+                next = nextNewline(text, lineEnd + 1)
+            }
+        }
         return lineEnd
     }
+
+    /** The `|` or `>`, with its indicators, of the block that holds [offset], when that block is in the value of [last]. */
+    private fun blockHeaderAt(text: CharSequence, last: YAMLKeyValue, offset: Int): String? {
+        val leaf = last.containingFile.findElementAt(offset) ?: return null
+        val block = PsiTreeUtil.getParentOfType(leaf, YAMLBlockScalar::class.java, false) ?: return null
+        if (!PsiTreeUtil.isAncestor(last, block, true)) return null
+        return text.subSequence(YamlScalarText.startOffset(block), text.length).takeWhile { !it.isWhitespace() && it != '#' }.toString()
+    }
+
+    /** The first line break at [from] or after it; null when there is none. */
+    private fun nextNewline(text: CharSequence, from: Int): Int? = (from until text.length).firstOrNull { text[it] == '\n' }
 
     private fun lastNewlineBefore(text: CharSequence, offset: Int): Int {
         var i = offset - 1
