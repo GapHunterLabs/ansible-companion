@@ -81,6 +81,11 @@ class JinjaMultiLineTest : BasePlatformTestCase() {
         assertEquals(listOf("{{"), warnings("msg: |\n      {{ a\n      b"))
     }
 
+    fun `test a dictionary inside a dictionary isn't reported, on one line or several`() {
+        assertEquals(emptyList<String>(), warnings("msg: \"{{ base | combine({'a': {'b': 1}}) }}\""))
+        assertEquals(emptyList<String>(), warnings("msg: >-\n      {{ base | combine({\n        'a': {'b': 1}}) }}"))
+    }
+
     fun `test two values are never read as one`() {
         val found = jinja("msg: \"{{ x\"\n    var: \"y }}\"")
         assertEquals(listOf(HighlightSeverity.WARNING to "{{"), found.filter { it.first == HighlightSeverity.WARNING })
