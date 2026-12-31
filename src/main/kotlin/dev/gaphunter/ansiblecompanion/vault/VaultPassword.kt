@@ -19,7 +19,8 @@ internal object VaultPassword {
     const val MISMATCH = "The two passwords don't match."
     const val NOT_UTF8 = "The password has a character that can't be written as UTF-8."
     const val EDGE_SPACES = "Spaces at either end of the password are dropped, as ansible-vault drops them."
-    const val BAD_VAULT_ID = "A vault ID can't hold spaces, ';', '@' or characters outside ASCII."
+    const val BAD_VAULT_ID =
+        "This plugin doesn't accept a vault ID with spaces, control characters, ';', '@' or characters outside ASCII."
     const val OPENED_WITH_EDGE_SPACES = "This vault was encrypted with spaces at either end of its password. " +
         "ansible-vault drops those spaces, so it can't open this vault: encrypt the text again to fix that."
 
@@ -64,7 +65,7 @@ internal object VaultPassword {
 
     /**
      * What is wrong with the encrypt dialog's answer, or null. Checked in this order: an empty password, two passwords
-     * that differ once stripped (ansible-vault compares them stripped), and a vault ID that can't go in the header.
+     * that differ once stripped (ansible-vault compares them stripped), and a vault ID this plugin doesn't accept.
      */
     fun encryptProblem(password: CharArray, confirmation: CharArray, vaultId: String): String? {
         val first = strip(password)

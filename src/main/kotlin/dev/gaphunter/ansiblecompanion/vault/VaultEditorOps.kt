@@ -4,6 +4,7 @@ import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.fileTypes.FileType
 import com.intellij.openapi.fileTypes.LanguageFileType
 import com.intellij.openapi.fileTypes.PlainTextLanguage
 import com.intellij.openapi.fileTypes.UnknownFileType
@@ -28,6 +29,9 @@ import org.jetbrains.yaml.psi.YAMLQuotedText
 import org.jetbrains.yaml.psi.YAMLScalar
 import org.jetbrains.yaml.psi.YAMLSequence
 import org.jetbrains.yaml.psi.YAMLSequenceItem
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
 
 /**
  * What the two Vault actions write into the document, kept apart from the AnAction and its dialog so a platform test
@@ -42,6 +46,9 @@ import org.jetbrains.yaml.psi.YAMLSequenceItem
  *   line) is encrypted to `key: !vault |` and a block indented under the key, and a `!vault` value decrypts back in
  *   place to a YAML string that reads as exactly the decrypted text (see [YamlStrings]);
  * - any other selection in a YAML file is refused with a message, and the document is left alone.
+ *
+ * A file or a selection that already is a vault isn't encrypted again, and a vault whose content isn't UTF-8 text isn't
+ * decrypted into the editor, which would damage it.
  *
  * Each action works out its [Plan] before it asks for the password, so a refusal never costs a password.
  */
@@ -67,6 +74,8 @@ object VaultEditorOps {
     const val SELECT_ONE_VALUE = "In a YAML file, select one value (or its whole line with the key), or the whole " +
         "file. Ansible reads a vault only as a whole file or as a value tagged !vault."
     const val ALREADY_VAULT = "This value is already encrypted (!vault)."
+    const val ALREADY_VAULT_FILE = "This is already an Ansible vault. Decrypt it first if you want to encrypt it again."
+    const val NOT_TEXT = "The decrypted content isn't UTF-8 text, so the editor can't show it. The file is unchanged."
     const val BROKEN_YAML = "This file has YAML errors. Fix them first, or select the whole file."
     const val IN_FLOW = "This value is inside { } or [ ]. Ansible needs a !vault value written as a block, so put the " +
         "value on a line of its own first."
@@ -94,20 +103,32 @@ object VaultEditorOps {
     fun rememberedVaultId(editor: Editor): String? = editor.document.getUserData(LAST_VAULT_ID)
 
     /**
-     * The Vault actions show in a YAML file and in a plain text one (a whole file vaulted as it is, such as a key or a
-     * config file of a role's `files/`), not in the files of another language.
+     * Encrypt shows for any selection in a YAML or plain text file. In a file of another language (a role can vault a
+     * whole JSON, XML or properties file) it shows only for the whole file: a vault in the middle of one isn't valid
+     * there, and Ansible doesn't read it.
      */
-    fun isVaultFile(editor: Editor): Boolean {
-        val fileType = FileDocumentManager.getInstance().getFile(editor.document)?.fileType ?: return false
-        if (fileType is LanguageFileType) {
-            val language = fileType.language
-            return language.isKindOf(YAMLLanguage.INSTANCE) || language == PlainTextLanguage.INSTANCE
-        }
-        return fileType == UnknownFileType.INSTANCE || !fileType.isBinary
+    fun showsEncrypt(editor: Editor): Boolean {
+        val selection = selection(editor) ?: return false
+        val fileType = textFileType(editor) ?: return false
+        val language = (fileType as? LanguageFileType)?.language
+        val anySelection = language == null || language.isKindOf(YAMLLanguage.INSTANCE) || language == PlainTextLanguage.INSTANCE
+        return anySelection || isWholeFile(editor.document, selection)
     }
 
-    /** The lines the selection touches hold a vault header or a `!vault` tag: Decrypt only shows there. */
-    fun touchesVault(editor: Editor): Boolean {
+    /** Decrypt shows in a text file of any kind, when the selection touches a vault. */
+    fun showsDecrypt(editor: Editor): Boolean =
+        selection(editor) != null && textFileType(editor) != null && touchesVault(editor)
+
+    /** The type of the file in [editor], when it is one with text; null for a binary file, and with no file. */
+    private fun textFileType(editor: Editor): FileType? =
+        FileDocumentManager.getInstance().getFile(editor.document)?.fileType?.takeIf { it == UnknownFileType.INSTANCE || !it.isBinary }
+
+    /** Whether [selection] covers all of [document] but for the whitespace at either end. False when it is all whitespace. */
+    private fun isWholeFile(document: Document, selection: TextRange): Boolean =
+        trim(document, selection)?.let { it == trim(document, TextRange(0, document.textLength)) } ?: false
+
+    /** The lines the selection touches hold a vault header or a `!vault` tag. */
+    private fun touchesVault(editor: Editor): Boolean {
         val document = editor.document
         val selection = editor.selectionModel
         val start = document.getLineStartOffset(document.getLineNumber(selection.selectionStart))
@@ -120,8 +141,10 @@ object VaultEditorOps {
         val document = editor.document
         val selection = selection(editor) ?: throw Refused(SELECT_TEXT)
         val trimmed = trim(document, selection) ?: throw Refused(SELECT_TEXT)
-        val wholeFile = trimmed == trim(document, TextRange(0, document.textLength))
-        val file = if (wholeFile) null else yamlFile(project, document)
+        if (AnsibleVaultCipher.looksEncrypted(document.text) || AnsibleVaultCipher.looksEncrypted(document.getText(trimmed))) {
+            throw Refused(ALREADY_VAULT_FILE)
+        }
+        val file = if (isWholeFile(document, selection)) null else yamlFile(project, document)
         if (file == null) {
             return Plan(document.modificationStamp, selection.startOffset, selection.endOffset, document.getText(selection), null)
         }
@@ -193,7 +216,7 @@ object VaultEditorOps {
             stripped.fill(Char(0))
         }
         try {
-            val plaintext = StringUtil.convertLineSeparators(String(decrypted, Charsets.UTF_8))
+            val plaintext = StringUtil.convertLineSeparators(utf8Text(decrypted) ?: throw Refused(NOT_TEXT))
             val slot = plan.slot
             val text = if (slot == null) plaintext else {
                 YamlStrings.value(plaintext, slot.indent, slot.anchor, slot.comment, plan.end == editor.document.textLength)
@@ -204,6 +227,21 @@ object VaultEditorOps {
         }
         editor.document.putUserData(LAST_VAULT_ID, vaultId)
         return onlyWithEdgeSpaces
+    }
+
+    /**
+     * [bytes] as UTF-8 text, or null when they aren't: a lenient reading would put U+FFFD in place of what it can't read.
+     * With a NUL in them they are the content of a binary file, whose line breaks the editor would change.
+     */
+    private fun utf8Text(bytes: ByteArray): String? = try {
+        Charsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+            .decode(ByteBuffer.wrap(bytes))
+            .toString()
+            .takeIf { Char(0) !in it }
+    } catch (e: CharacterCodingException) {
+        null
     }
 
     private fun write(project: Project?, editor: Editor, plan: Plan, text: String) {

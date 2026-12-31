@@ -61,7 +61,6 @@ class DecryptSelectionAction : AnAction() {
 
     override fun update(e: AnActionEvent) {
         val editor = e.getData(CommonDataKeys.EDITOR)
-        e.presentation.isEnabledAndVisible = editor != null && editor.selectionModel.hasSelection() &&
-            VaultEditorOps.isVaultFile(editor) && VaultEditorOps.touchesVault(editor)
+        e.presentation.isEnabledAndVisible = editor != null && VaultEditorOps.showsDecrypt(editor)
     }
 }
