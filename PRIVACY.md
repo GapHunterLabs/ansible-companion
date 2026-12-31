@@ -26,6 +26,11 @@ later). It uses that date only to know whether this installation keeps the
 ansible-core 2.20 migration check without a license, and never sends it
 anywhere.
 
+Without a license, the first time a project uses a deprecated fact variable, a
+"Try Pro" notice says that the migration check exists. To show it once, the
+plugin keeps the plugin version that showed it in that project's own IDE
+settings. It never sends that anywhere either.
+
 ## Error reports
 
 Ansible Companion registers the IDE's standard JetBrains Marketplace error
@@ -54,7 +59,11 @@ Marketplace, where I can read it:
   - in 2026.3.2, the IDs of the plugins you installed that the IDE doesn't
     bundle (the ones it treats as safe to report), and whether the report was
     sent automatically;
+  - any attachment you tick in the dialog, which can hold the full text of a
+    file you have open;
   - anything you write in the dialog.
+- When IntelliJ IDEA 2026.3.2 sends a report on its own, a stable build leaves
+  attachments out, except those of a freeze; an EAP build doesn't.
 - It doesn't carry your JetBrains Account: the login it sends is a fixed
   anonymous one, and the IDE adds the account's e-mail only when it is a
   @jetbrains.com address.
@@ -71,8 +80,9 @@ your editor, and the plugin itself sends none of it anywhere. An error report
 is the one way part of it can leave your machine: the stack trace or thread
 dump the IDE puts in a report can include file paths, and an error message
 can include a fragment of the text the IDE was working on, when the exception
-the IDE reports quotes it. That comes from the IDE's error report, not from
-telemetry of the plugin.
+the IDE reports quotes it. An attachment of a report can also take the text of
+a file you have open off your machine. That comes from the IDE's error report,
+not from telemetry of the plugin.
 
 The one narrow exception: this plugin includes an optional paid Pro
 tier. The IDE's built-in `LicensingFacade` may validate a purchased

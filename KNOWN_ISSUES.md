@@ -58,7 +58,7 @@ recursion triggering on arbitrary `VirtualFile`s during test setup, not a
 vault-code bug.
 
 **Lesson for any future `FileTypeOverrider`/`FileTypeIdentifiableByVirtualFile`
-implementation in this workspace:** never call `VirtualFile.contentsToByteArray()`,
+implementation:** never call `VirtualFile.contentsToByteArray()`,
 `Document`-based reads, or anything else that internally asks "what's
 this file's type?" from inside a method whose whole job IS to answer
 that question: it's always re-entrant. Use `getInputStream()` (raw
@@ -68,10 +68,10 @@ instead.
 
 ## Round 2 (2026-07-30): `AnsibleModuleCompletionContributor` never fired for the single most common case: a brand-new task
 
-**Symptom:** confirmed live in `runIde` (screenshot from the user):
+**Symptom:** confirmed live in `runIde`:
 typing `- ansible.builtin.` as a new task on its own line produced only
 IntelliJ's generic word-completion (identifiers already present
-elsewhere in the file), never our contributor's real module list, and
+elsewhere in the file), never this contributor's real module list, and
 not even the unlicensed "upsell" fallback item. No exception in the
 console: the contributor silently contributed zero items.
 
@@ -106,7 +106,7 @@ and unit tests built against fully-formed fixtures won't catch it.
 
 **Symptom:** after fixing Round 2, the completion popup for a fresh
 `- ansible.builtin.<caret>` task still showed only IntelliJ's generic
-word-completion: still zero items from our contributor, not even the
+word-completion: still zero items from this contributor, not even the
 upsell fallback. Confirmed via a temporary `System.err.println` at the
 top of `addCompletions`: the contributor **was** being invoked, and
 `isCompletingYamlKey(...)` correctly returned `true`, but
@@ -185,7 +185,7 @@ does start with `ansible.builtin`, but the matcher's behavior around the
 trailing `.` in the already-typed prefix versus the space in the lookup
 string was strict enough to reject it: the item was correctly added to
 the result set and then filtered out by the platform before rendering,
-entirely outside our own code's control flow (which is exactly why
+entirely outside the plugin's own control flow (which is exactly why
 three rounds of guard-logic fixes never touched it).
 
 **Fix:** separate the lookup string from the display text:
@@ -292,9 +292,8 @@ comment there), not an oversight. `INTERNAL_API_USAGES`,
 `OVERRIDE_ONLY_API_USAGES`, `COMPATIBILITY_PROBLEMS`, and
 `SCHEDULED_FOR_REMOVAL_API_USAGES` remain in the strict gate.
 
-**Verified:** re-running `verifyPlugin` after both fixes is the next
-step: see this round's status in the session that found it before
-assuming clean.
+**Verified:** `verifyPlugin` runs with that gate in this repository's CI,
+and passes with both fixes in.
 
 **Lesson:** unit tests and `compileKotlin` cannot catch either class of
 bug here: one is a real runtime API-surface mismatch across IDE

@@ -43,6 +43,7 @@ tasks.withType<Test>().configureEach {
     inputs.dir("src/main/kotlin").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     inputs.dir("src/test/kotlin").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     inputs.dir("demo").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    inputs.dir("docs").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     inputs.dir("src/test/testData").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     listOf("ansible.corpus", "ansible.corpus.report").forEach { key ->
         providers.gradleProperty(key).orNull?.let { systemProperty(key, it) }

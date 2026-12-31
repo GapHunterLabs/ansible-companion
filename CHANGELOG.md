@@ -16,17 +16,19 @@
   "Fix all safety findings in this file" applies every fix at once except
   the mode, which stays your choice. Where a fix would have to guess, such
   as a templated `no_log`, a mode with an 8 or a 9, or a quoted `key=value`
-  line, none is offered and the warning stays. Without a license the fixes
-  are marked "(Pro)" and open the license dialog.
+  line, none is offered and the warning stays. The same goes for a task that
+  updates every package (`name: "*"`), where `state: present` would ask for
+  something else. Without a license the fixes are marked "(Pro)" and open
+  the license dialog.
 - **Project safety report (Pro).** Tools | Ansible Safety Report exports every
   safety finding of the project to one file: Markdown, to read or attach to a
   review, or a SARIF 2.1.0 log for code scanning tools. Each finding comes
   with its file, its line and the message the editor shows, under a summary
   of the nine checks. The report covers the Ansible files under the project
-  folder and leaves out excluded folders. The Markdown report also says how
-  many YAML files weren't checked because the IDE doesn't read them as YAML,
-  such as one over its size limit. Without a license the actions are marked
-  "(Pro)" and open the license dialog.
+  folder and leaves out excluded folders. The Markdown, the SARIF log and
+  the notification name the YAML files that weren't checked because the IDE
+  doesn't read them as YAML, such as one over its size limit. Without a
+  license the actions are marked "(Pro)" and open the license dialog.
 - **Safety baseline (Pro).** Tools | Ansible Safety Report | Save Findings
   as Baseline writes the findings the project has today to
   `.gaphunter-ansible-baseline.json` in the project folder, to commit with
@@ -34,11 +36,12 @@
   the baseline accepted and how many accepted ones are gone. A finding is
   matched by its file, its check, its module and its task name, so it stays
   accepted when lines above it move, and becomes new again when the task is
-  renamed. The file holds no line and no value from a task. Saving again
-  replaces it. A baseline file that isn't valid stops the report with a
-  message that names what is wrong. The editor still shows every finding.
-  Without a license the action is marked "(Pro)" and opens the license
-  dialog.
+  renamed. A task without a name can't be accepted: its findings stay in the
+  report, and saving says how many were left out. The file holds no line and
+  no value from a task. Saving again replaces it. A baseline file that isn't
+  valid stops the report with a message that names what is wrong. The editor
+  still shows every finding. Without a license the action is marked "(Pro)"
+  and opens the license dialog.
 - **Error reports reach me.** When the IDE shows an error or a freeze that
   comes from this plugin, it can send a report to JetBrains Marketplace,
   where I read it to fix the plugin: from its error dialog, or on its own
@@ -68,11 +71,12 @@
   to be refused. The encrypt dialog has an optional vault ID, written as a
   1.2 header the way `--encrypt-vault-id` writes it, and a 1.2 value that
   was decrypted offers its vault ID again when it is encrypted again. A
-  vault ID with a space, `;`, `@` or a character outside ASCII is refused,
-  because the header can't hold it.
-- **The Vault actions show only where they can work.** Both show in YAML
-  and plain text files, not in source files of another language, and
-  Decrypt shows only when the selection touches a vault.
+  vault ID with a space, a control character, `;`, `@` or a character
+  outside ASCII isn't accepted by this plugin.
+- **The Vault actions show only where they can work.** Encrypt shows in
+  YAML and plain text files, and in a file of another language (JSON, XML,
+  properties) only when the whole file is selected. Decrypt shows in any
+  text file, only when the selection touches a vault.
 - **Module completion follows ansible-core 2.22.1, the current stable
   release.** `ansible.builtin.mount_facts` and `ansible.builtin.systemd`
   (the name most playbooks use for `systemd_service`) are offered.
@@ -84,6 +88,16 @@
 
 ### Fixed
 
+- **A vault with content that isn't UTF-8 text is left alone.** Decrypting
+  one, such as a binary key store, used to replace it with damaged text. It
+  is now refused with a message, and the file stays as it was. Encrypting a
+  file that already is a vault is refused too: it used to be encrypted
+  twice.
+- **A value in quotes with an anchor is read as its text.** Encrypting the
+  value of `pass: &db "secret"` used to encrypt `db "secret` instead of
+  `secret`. The checks, the migration check and role navigation misread
+  such a value too: a task with `no_log: &hide "true"` was reported as
+  having no `no_log`.
 - **The vault password is read the way ansible-vault reads it.** Spaces,
   tabs and line breaks at either end of the password are dropped, when
   encrypting and when decrypting, as ansible-vault does, so a vault made
@@ -107,6 +121,10 @@
   expression.** In a `|` or `>` block, or a plain value that wraps, an expression,
   a statement or a `raw` block closed on a later line was reported as
   unterminated on its first line. It is now highlighted as one.
+- **A Jinja2 expression with a dictionary inside another is read to its
+  end.** The first `}}` of `{{ base | combine({'a': {'b': 1}}) }}` closes two
+  dictionaries, not the expression, and the last one used to be reported as
+  an unexpected `}}`.
 - **A long YAML file is no longer read again for every item.** Whether a
   file is Ansible was decided by copying its whole text for each YAML item
   the checks visited. It is now decided once per change to the file, and
@@ -118,9 +136,10 @@
   one, and in a merge list the earlier mapping wins. A file created with
   its mode in an anchor is no longer reported as having no mode. Where an
   alias or a merge can't be read, such as an alias with no anchor before
-  it, a check that warns about something missing says nothing, and no
-  quick fix is offered on an alias, so a fix never edits a value other
-  tasks share.
+  it, a check that warns about something missing says nothing. No quick fix
+  is offered on an alias. A fix on the task that defines the shared value
+  also changes the tasks that share it. Of a key written twice in a task,
+  the last one counts, as in Ansible.
 - **The migration check reads debug's `var`.** `var: ansible_distribution`
   in a `debug` task is an expression without braces, and is now reported
   like a `when:` condition. `ansible_loadavg` is now reported too.

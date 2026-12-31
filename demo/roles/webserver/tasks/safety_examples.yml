@@ -1,5 +1,5 @@
 ---
-# Fixtures for the rest of ansible-lint's `safety` profile in Ansible Companion Pro:
+# Fixtures for the rest of ansible-lint's `safety` profile in Ansible Companion (free):
 # package-latest, latest and avoid-implicit[copy-content].
 # Not wired into any playbook -- open this file directly in runIde to see the
 # warnings. Tasks marked "NOT flagged" are the false-positive traps each check is
