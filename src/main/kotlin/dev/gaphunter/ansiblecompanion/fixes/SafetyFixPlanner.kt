@@ -163,10 +163,10 @@ object SafetyFixPlanner {
     private fun argumentWhereAnsibleReadsIt(item: YAMLSequenceItem, name: String): Written? {
         val keyValues = item.keysValues
         val module = AnsibleTaskKeywords.moduleKeyAmong(keyValues.map { it.keyText }) ?: return null
-        val moduleValue = keyValues.last { it.keyText == module }.value
+        val moduleValue = YamlScalarText.unwrap(keyValues.last { it.keyText == module }.value)
         scalarArgument(moduleValue as? YAMLMapping, name)?.let { return it }
         if (moduleValue is YAMLScalar && module.substringAfterLast('.') !in AnsibleTaskExtractor.RAW_COMMAND_MODULES) {
-            if (KeyValueArguments.parse(moduleValue.textValue).containsKey(name)) return freeFormArgument(moduleValue, name)
+            if (KeyValueArguments.parse(YamlScalarText.valueOf(moduleValue)).containsKey(name)) return freeFormArgument(moduleValue, name)
         }
         return scalarArgument(keyValues.lastOrNull { it.keyText == "args" }?.value as? YAMLMapping, name)
     }

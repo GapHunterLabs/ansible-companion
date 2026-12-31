@@ -1,5 +1,9 @@
 package dev.gaphunter.ansiblecompanion.fixes
 
+import com.intellij.psi.util.PsiTreeUtil
+import dev.gaphunter.ansiblecompanion.security.AnsibleSecurityAnnotator
+import org.jetbrains.yaml.psi.YAMLSequenceItem
+
 /**
  * What a fix leaves of the YAML around the value it changes: the anchor another task's alias needs, the trailing blank
  * lines a `|+` block keeps, and, where a key is written twice, the one Ansible reads. Also the updates of every
@@ -135,8 +139,39 @@ class SafetyQuickFixYamlTest : SafetyFixTestBase() {
             "- name: a\n  ansible.builtin.apt:\n    name: git\n    state: present\n  ansible.builtin.apt:\n    name: git\n    state: present\n",
             fixed(
                 "- name: a\n  ansible.builtin.apt:\n    name: git\n    state: present\n  ansible.builtin.apt:\n    name: git\n    state: latest\n",
-                "ansible.builtin.apt", "Use state: present",
+                "ansible.builtin.apt:\n    name: git\n    state: latest", "Use state: present",
             ),
+        )
+    }
+
+    fun `test the warning is on the last of two module keys, whose arguments it is about`() {
+        val yaml = "- name: a\n  ansible.builtin.apt:\n    name: git\n    state: present\n  ansible.builtin.apt:\n    name: git\n    state: latest\n"
+        open(yaml)
+        val item = PsiTreeUtil.findChildOfType(myFixture.file, YAMLSequenceItem::class.java)!!
+        val (key, _) = AnsibleSecurityAnnotator().computeFindings(item)!!
+        assertEquals(yaml.lastIndexOf("ansible.builtin.apt"), key.textRange.startOffset)
+    }
+
+    fun `test args aren't changed when a module line after an anchor sets the argument`() {
+        val lines = listOf(
+            "&line \"name=git state=latest\"", "&line \"state=latest name=git\"", "&line 'state=latest name=git'",
+            "&line name=git state=latest",
+        )
+        for (line in lines) {
+            open("- name: a\n  ansible.builtin.apt: $line\n  args:\n    state: latest\n")
+            assertEquals("$line: precondition", listOf("PACKAGE_LATEST"), findingKinds())
+            caretOn("ansible.builtin.apt")
+            assertEquals("$line: Ansible reads the module line, not args", emptyList<String>(), safetyFixes())
+        }
+        assertEquals(
+            "a line below its anchor can be changed, so the fix goes there",
+            "- name: a\n  ansible.builtin.apt: &line\n    name=git state=present\n  args:\n    state: latest\n",
+            fixed("- name: a\n  ansible.builtin.apt: &line\n    name=git state=latest\n  args:\n    state: latest\n", "ansible.builtin.apt", "Use state: present"),
+        )
+        assertEquals(
+            "a module line that doesn't set it leaves it to args",
+            "- name: a\n  ansible.builtin.apt: &line \"name=git\"\n  args:\n    state: present\n",
+            fixed("- name: a\n  ansible.builtin.apt: &line \"name=git\"\n  args:\n    state: latest\n", "ansible.builtin.apt", "Use state: present"),
         )
     }
 
