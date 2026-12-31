@@ -1,0 +1,3 @@
+- name: load the production secrets
+  ansible.builtin.include_vars: secrets/prod.vault.yml
+  no_log: true

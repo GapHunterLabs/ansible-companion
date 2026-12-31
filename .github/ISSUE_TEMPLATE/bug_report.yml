@@ -27,7 +27,7 @@ body:
     id: steps
     attributes:
       label: Steps to reproduce
-      description: Steps to reproduce the behavior – provide your build configuration.
+      description: Steps to reproduce the behavior. Provide your build configuration.
     validations:
       required: true
 

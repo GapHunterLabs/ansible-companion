@@ -68,6 +68,54 @@ class AnsibleLegacyFactVariableInspectionTest : BasePlatformTestCase() {
         assertEquals(HighlightSeverity.WEAK_WARNING, info.severity)
     }
 
+    fun `test debug's var is an expression without braces`() {
+        for (module in listOf("ansible.builtin.debug", "ansible.legacy.debug", "debug")) {
+            assertEquals(module, listOf("ansible_distribution"), flaggedNames("- name: a\n  $module:\n    var: ansible_distribution\n  when: true\n"))
+        }
+        assertEquals("an expression", listOf("ansible_os_family"), flaggedNames("- name: a\n  ansible.builtin.debug:\n    var: ansible_os_family | lower\n  when: true\n"))
+    }
+
+    fun `test a var key that isn't debug's is left alone`() {
+        assertEquals("another module", emptyList<String>(), flaggedNames("- name: a\n  community.general.thing:\n    var: ansible_distribution\n  when: true\n"))
+        assertEquals("a task keyword", emptyList<String>(), flaggedNames("- name: a\n  ansible.builtin.debug:\n    msg: hi\n  vars:\n    var: ansible_distribution\n  when: true\n"))
+        assertEquals("debug's msg is text", emptyList<String>(), flaggedNames("- name: a\n  ansible.builtin.debug:\n    msg: ansible_distribution\n  when: true\n"))
+    }
+
+    fun `test the loadavg fact is reported, and ansible_local, which keeps working, is not`() {
+        assertEquals(
+            listOf("ansible_loadavg"),
+            flaggedNames("- name: a\n  ansible.builtin.debug:\n    msg: \"{{ ansible_local.app.port }} {{ ansible_loadavg['1m'] }}\"\n  when: true\n"),
+        )
+        assertEquals("not a prefix match", emptyList<String>(), flaggedNames("- name: a\n  ansible.builtin.debug:\n    msg: \"{{ ansible_localhost }} {{ ansible_loadavg_x }}\"\n  when: true\n"))
+    }
+
+    private fun factWarnings(path: String): Int {
+        val file = myFixture.findFileInTempDir(path) ?: myFixture.addFileToProject(path, "web_family: \"{{ ansible_os_family }}\"\n").virtualFile
+        myFixture.configureFromExistingVirtualFile(file)
+        return myFixture.doHighlighting().count { it.description?.contains("top-level fact variable") == true }
+    }
+
+    fun `test a role kept as its own repository is checked, and only with its meta file`() {
+        myFixture.addFileToProject("ansible-role-web/meta/main.yml", "galaxy_info:\n  role_name: web\n")
+        assertEquals("defaults of a role with meta/main.yml", 1, factWarnings("ansible-role-web/defaults/main.yml"))
+        assertEquals("without meta/main.yml", 0, factWarnings("app/defaults/main.yml"))
+    }
+
+    fun `test a role's meta file created later makes the files next to it checked`() {
+        assertEquals("before the meta file", 0, factWarnings("ansible-role-db/vars/main.yml"))
+        myFixture.addFileToProject("ansible-role-db/meta/main.yml", "galaxy_info:\n  role_name: db\n")
+        assertEquals("after the meta file", 1, factWarnings("ansible-role-db/vars/main.yml"))
+    }
+
+    fun `test a group_vars or host_vars file is checked`() {
+        for (path in listOf("group_vars/web.yml", "host_vars/web1.yml", "inventory/group_vars/all.yml", "group_vars/web/main.yml")) {
+            val file = myFixture.addFileToProject(path, "web_family: \"{{ ansible_os_family }}\"\n")
+            myFixture.configureFromExistingVirtualFile(file.virtualFile)
+            val found = myFixture.doHighlighting().filter { it.description?.contains("top-level fact variable") == true }
+            assertEquals(path, 1, found.size)
+        }
+    }
+
     fun testANonAnsibleYamlFileIsLeftAlone() {
         // A Kubernetes-looking file that happens to mention the word: not an Ansible file, nothing reported.
         myFixture.configureByText("deployment.yml", "apiVersion: v1\nkind: ConfigMap\ndata:\n  note: \"{{ ansible_hostname }}\"\n")

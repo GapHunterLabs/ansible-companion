@@ -1,0 +1,4 @@
+- name: install requests
+  ansible.builtin.pip:
+    name: requests
+    state: "Latest"

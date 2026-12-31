@@ -54,6 +54,8 @@ object RiskyFilePermissionsDetector {
         if (module !in MODULES && createDefault == null) return null
         if (task.moduleFreeForm != null) return null
         if ("mode" in task.parameters) return null
+        // A mode may sit in an alias or a merge that couldn't be read.
+        if (!task.readInFull) return null
 
         if (createDefault != null) {
             val creates = task.parameters["create"]?.let { literalBool(it) ?: return null } ?: createDefault

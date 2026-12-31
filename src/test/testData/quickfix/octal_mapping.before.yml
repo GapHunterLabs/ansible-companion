@@ -1,0 +1,5 @@
+- name: install the script
+  ansible.builtin.template:
+    src: app.sh.j2
+    dest: /usr/local/bin/app.sh
+    mode: 755 # executable

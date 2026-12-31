@@ -58,7 +58,7 @@ class JinjaExpressionDetectorEdgeTest {
 
     @Test
     fun longLinesStayFast() {
-        for (text in listOf("{{".repeat(20_000), "}}".repeat(20_000), "{{ x }}".repeat(5_000), "a{".repeat(20_000))) {
+        for (text in listOf("{{".repeat(20_000), "}}".repeat(20_000), "{{ x }}".repeat(5_000), "a{".repeat(20_000), "{{ " + "{".repeat(20_000) + "}".repeat(20_000))) {
             val started = System.nanoTime()
             scan(text)
             val ms = (System.nanoTime() - started) / 1_000_000
@@ -100,6 +100,50 @@ class JinjaExpressionDetectorEdgeTest {
     fun aStrayCloserAfterAClosedFlowMappingIsStillReported() {
         assertEquals(1, scan("{a: 1} }}").issues.size)
         assertEquals(1, scan("plain }} text").issues.size)
+    }
+
+    /** The braces of a dictionary inside an expression end that dictionary, not the expression. */
+    @Test
+    fun aDictionaryInsideADictionaryIsPartOfTheExpression() {
+        // Jinja2 3.1.6's lexer reads each of these as one region that covers all of it.
+        for (text in listOf(
+            "{{ base | combine({'a': {'b': 1}}) }}",
+            "{{ {'a': {'b': {'c': 1}}} }}",
+            "{{ {'a': {'b': 1}}}}",
+            "{{ {'a': 1}}}",
+            "{{ {}}}",
+            "{{ {'a': '{'} }}",
+            "{{ {'a': \"}\"} }}",
+            "{% set x = {'a': {'b': 1}} %}",
+            "{% set x = {'a': {'b': 1}}%}",
+            "{{- {'a': {'b': 1}} -}}",
+            "{{ base | combine({\n  'a': {\n    'b': 1}}) }}",
+            // The same inside a double-quoted YAML value, where Jinja's quotes are written with a backslash.
+            "{{ {\\\"a\\\": {\\\"}\\\": 1}} }}",
+        )) {
+            assertEquals(text, emptyList<JinjaSyntaxIssue>(), scan(text).issues)
+            assertEquals(text, listOf(text.indices), scan(text).regions.map { it.range })
+        }
+    }
+
+    @Test
+    fun afterANestedDictionaryScanningGoesOn() {
+        val two = scan("{{ {'a': {'b': 1}} }} and {{ {'c': {'d': 2}} }}")
+        assertEquals(listOf(0..20, 26..46), two.regions.map { it.range })
+        assertEquals(emptyList<JinjaSyntaxIssue>(), two.issues)
+        val stray = scan("{{ {'a': {'b': 1}} }} }}")
+        assertEquals("a closer too many is still reported, where it is", listOf(22), stray.issues.map { it.offset })
+    }
+
+    /** Jinja2 rejects these too: the first closer ends the dictionary, and nothing ends the expression. */
+    @Test
+    fun aDictionaryLeftOpenLeavesTheExpressionOpen() {
+        for (text in listOf("{{ {'a': 1 }}", "{{ foo({ }}", "{{ {'a': {'b': 1} }}", "{% if {'a': 1 %}")) {
+            val r = scan(text)
+            assertEquals(text, listOf(0), r.issues.map { it.offset })
+            assertTrue(text, r.issues.single().message.startsWith("Unterminated Jinja2"))
+        }
+        assertEquals("the braces of a comment count for nothing", emptyList<JinjaSyntaxIssue>(), scan("{# {'a': { #}").issues)
     }
 
     @Test

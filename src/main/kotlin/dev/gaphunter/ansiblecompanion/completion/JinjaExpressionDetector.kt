@@ -90,8 +90,9 @@ object JinjaExpressionDetector {
 
     /**
      * Where [delimiter]'s closer is, starting at [from]. Inside an expression or a statement a closer within a quoted
-     * string ('...' or "...", with backslash escapes) doesn't count, as in Jinja's own lexer. A comment ends at the
-     * first `#}`. -1 when there's none.
+     * string ('...' or "...", with backslash escapes) doesn't count, as in Jinja's own lexer, and neither does one
+     * while a `{` is open: in `{{ base | combine({'a': {'b': 1}}) }}` the first `}}` ends two dictionaries. A comment
+     * ends at the first `#}`. -1 when there's none.
      *
      * The text is the YAML source, and Ansible writes templates in double-quoted values (`msg: "{{ ... }}"`), where
      * `\"` reaches Jinja as `"`; so `\"` opens and closes a double-quoted Jinja string. Known limit: in a plain or
@@ -101,6 +102,7 @@ object JinjaExpressionDetector {
         if (delimiter.kind == JinjaRegion.Kind.COMMENT) return text.indexOf(delimiter.close, from)
         var i = from
         var quote: Char? = null
+        var openBraces = 0
         while (i < text.length) {
             val c = text[i]
             val yamlEscapedQuote = c == '\\' && text.getOrNull(i + 1) == '"'
@@ -121,8 +123,12 @@ object JinjaExpressionDetector {
                 continue
             } else if (c == '\'' || c == '"') {
                 quote = c
-            } else if (text.startsWith(delimiter.close, i)) {
+            } else if (openBraces == 0 && text.startsWith(delimiter.close, i)) {
                 return i
+            } else if (c == '{') {
+                openBraces++
+            } else if (c == '}' && openBraces > 0) {
+                openBraces--
             }
             i++
         }

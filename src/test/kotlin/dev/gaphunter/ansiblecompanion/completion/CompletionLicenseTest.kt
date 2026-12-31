@@ -4,7 +4,7 @@ import com.intellij.testFramework.fixtures.BasePlatformTestCase
 
 /**
  * FQCN completion is Pro. The test IDE has no confirmed license (the license facade isn't set up), which is exactly the
- * state of a real IDE while it starts: that has to show the upsell, not the 649 modules.
+ * state of a real IDE while it starts: that has to show the upsell, not the 651 modules.
  */
 class CompletionLicenseTest : BasePlatformTestCase() {
 

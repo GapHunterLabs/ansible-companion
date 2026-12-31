@@ -16,6 +16,35 @@ class AnsibleFileTypeOverriderTest : BasePlatformTestCase() {
         assertSame(AnsibleYamlFileType, typeOf("site.yml", "- hosts: all\n  roles:\n    - web\n"))
     }
 
+    fun `test a role kept as its own repository is claimed through its meta file`() {
+        myFixture.addFileToProject("ansible-role-nginx/meta/main.yml", "galaxy_info:\n  role_name: nginx\n")
+        myFixture.addFileToProject("ansible-role-nginx/tasks/main.yml", "- name: install\n  ansible.builtin.apt:\n    name: nginx\n")
+        assertSame("defaults", AnsibleYamlFileType, typeOf("ansible-role-nginx/defaults/main.yml", "nginx_port: 80\n"))
+        assertSame("vars", AnsibleYamlFileType, typeOf("ansible-role-nginx/vars/Debian.yml", "nginx_user: www-data\n"))
+        assertSame("handlers", AnsibleYamlFileType, typeOf("ansible-role-nginx/handlers/main.yml", "nginx_reload: true\n"))
+        val meta = myFixture.findFileInTempDir("ansible-role-nginx/meta/main.yml")
+        assertSame("the meta file itself", AnsibleYamlFileType, overrider.getOverriddenFileType(meta))
+    }
+
+    fun `test a file of a role folder that was just deleted is asked about without an error`() {
+        myFixture.addFileToProject("ansible-role-gone/meta/main.yml", "galaxy_info:\n  role_name: gone\n")
+        val file = myFixture.addFileToProject("ansible-role-gone/defaults/main.yml", "port: 80\n").virtualFile
+        val role = file.parent.parent
+        com.intellij.openapi.application.WriteAction.run<Exception> { role.delete(this) }
+        assertFalse(file.isValid)
+        assertNull(overrider.getOverriddenFileType(file))
+    }
+
+    fun `test without a role's meta file a defaults folder is left alone`() {
+        assertNull("no meta", typeOf("app/defaults/main.yml", "port: 80\n"))
+        myFixture.addFileToProject("site/meta/other.yml", "x: 1\n")
+        assertNull("meta without main.yml", typeOf("site/defaults/main.yml", "port: 80\n"))
+        myFixture.addFileToProject("chart/meta/main.yml", "x: 1\n")
+        assertNull("a folder that isn't a role folder", typeOf("chart/templates/values.yml", "port: 80\n"))
+        assertNull("two folders below the role", typeOf("chart/defaults/extra/more.yml", "port: 80\n"))
+        assertNull("a file at the role's top", typeOf("chart/values.yml", "port: 80\n"))
+    }
+
     fun `test other yaml and other files are left alone`() {
         assertNull(typeOf("k8s/pod.yaml", "apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\n"))
         assertNull(typeOf("notes.txt", "- hosts: all\n"))

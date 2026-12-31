@@ -1,0 +1,7 @@
+- hosts: web
+  tasks:
+    - ansible.builtin.user:
+        name: deploy
+        password: "{{ deploy_pw }}"
+      become: true
+      no_log: true

@@ -13,7 +13,10 @@ package dev.gaphunter.ansiblecompanion.detection
  * folders) and in a `playbooks` folder: right inside it, or in the folders
  * it holds next to its playbooks (`group_vars/`, `host_vars/`, `vars/`,
  * `tasks/`, `handlers/`, `inventory/`). A `playbooks` folder further up the
- * path doesn't claim what sits below it.
+ * path doesn't claim what sits below it. `group_vars/` and `host_vars/` count
+ * wherever they sit, since Ansible reads them next to any inventory or
+ * playbook: a file right inside one, or in the one folder per group or host
+ * it may hold (`group_vars/webservers/vault.yml`), and no deeper.
  *
  * Content is read as YAML structure, not as text: a word only counts as a
  * key of a top-level list item (a play or a task) or of an inventory group.
@@ -94,7 +97,7 @@ object AnsibleFileDetector {
     /** Lines of YAML read, not counting comments, blank lines and document markers. */
     private const val MAX_MEANINGFUL_LINES = 60
 
-    fun looksLikeAnsible(path: String, content: String): Boolean {
+    fun looksLikeAnsible(path: String, content: CharSequence): Boolean {
         val normalized = normalize(path)
         if (!isYaml(normalized)) return false
         val composeFile = COMPOSE_FILE_NAME.matches(normalized.substringAfterLast('/').lowercase())
@@ -117,8 +120,15 @@ object AnsibleFileDetector {
 
     private fun pathSignalsAnsible(path: String): Boolean {
         val folders = path.split('/').dropLast(1)
-        return folders.indices.any { isRoleFolder(folders, it) || isPlaybooksFolder(folders, it) }
+        return folders.indices.any { isRoleFolder(folders, it) || isPlaybooksFolder(folders, it) || isVarsFolder(folders, it) }
     }
+
+    /** One of the folders a role keeps its files in (`tasks`, `defaults`, `meta` and the others). */
+    fun isRoleFolderName(name: String): Boolean = name in ROLE_SUBDIRS
+
+    /** The file sits in the `group_vars` or `host_vars` folder at [i], or in one folder below it. */
+    private fun isVarsFolder(folders: List<String>, i: Int) =
+        folders[i] in PER_NAME_SUBDIRS && folders.size - i - 1 <= 1
 
     /** `roles/<role>/tasks/` (or another role folder) starts at [i], at any depth below it. */
     private fun isRoleFolder(folders: List<String>, i: Int) =
@@ -136,7 +146,7 @@ object AnsibleFileDetector {
         }
     }
 
-    private fun contentSignalsAnsible(content: String, composeFile: Boolean): Boolean {
+    private fun contentSignalsAnsible(content: CharSequence, composeFile: Boolean): Boolean {
         var itemKeys = mutableListOf<String>()
         var topLevelKey: String? = null
         var read = 0

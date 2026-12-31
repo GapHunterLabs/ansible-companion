@@ -1,0 +1,9 @@
+- name: add the admin to htpasswd
+  community.general.htpasswd:
+    path: /etc/nginx/.htpasswd
+    name: admin
+    password: "{{ admin_pw }}"  # from the vault
+
+- name: next task
+  ansible.builtin.debug:
+    msg: done

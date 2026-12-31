@@ -136,6 +136,28 @@ class AnsibleDetectionBoundsTest {
         assertFalse("the file itself is named like a role folder", pathAlone("roles/web/tasks.yml"))
     }
 
+    // group_vars and host_vars, wherever the inventory sits
+
+    @Test
+    fun groupAndHostVarsAreClaimedAtAnyDepth() {
+        assertTrue(pathAlone("group_vars/all.yml"))
+        assertTrue(pathAlone("host_vars/web1.yaml"))
+        assertTrue(pathAlone("/home/dev/repo/inventory/group_vars/webservers.yml"))
+        assertTrue("one folder per group", pathAlone("repo/group_vars/webservers/vault.yml"))
+        assertTrue("one folder per host", pathAlone("repo/inventories/prod/host_vars/web1/main.yml"))
+        assertTrue("Windows separators", pathAlone("C:\\work\\inventory\\group_vars\\all.yml"))
+    }
+
+    @Test
+    fun onlyTheFilesOfGroupAndHostVarsAreClaimed() {
+        assertFalse("two folders below", pathAlone("repo/group_vars/web/extra/more.yml"))
+        assertFalse("a file named like the folder", pathAlone("repo/group_vars.yml"))
+        assertFalse("a longer folder name", pathAlone("repo/my_group_vars/all.yml"))
+        assertFalse("another case", pathAlone("repo/Group_Vars/all.yml"))
+        assertFalse("not yaml", pathAlone("repo/group_vars/README.md"))
+        assertFalse("a folder holding group_vars further up", pathAlone("repo/group_vars/web/k8s/deploy/pod.yaml"))
+    }
+
     // A byte order mark
 
     @Test

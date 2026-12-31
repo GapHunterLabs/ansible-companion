@@ -23,8 +23,28 @@ dependencies {
     }
 }
 
+// The plugin reads its own version from this resource (see MigrationProNotice) instead of asking the platform: the
+// plugin lookups differ across the IDE versions it supports. Only that one file is expanded.
+tasks.processResources {
+    val pluginVersion = project.version.toString()
+    inputs.property("pluginVersion", pluginVersion)
+    filesMatching("dev/gaphunter/ansiblecompanion/plugin-version.properties") {
+        expand(mapOf("version" to pluginVersion))
+    }
+}
+
 // Precision run on a real corpus (see AnsibleCorpusPrecisionTest): only when -Pansible.corpus=<dir> is given.
 tasks.withType<Test>().configureEach {
+    // Tests read these from disk. As inputs, a change to any of them runs the tests again instead of taking their
+    // results from the build cache. The sources are inputs too: a test reads their comments, which a change can touch
+    // without changing a compiled class.
+    inputs.files("README.md", "PRIVACY.md", "CHANGELOG.md", "KNOWN_ISSUES.md", "SECURITY.md", "gradle.properties", "build.gradle.kts", "settings.gradle.kts").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    inputs.dir(".github").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    inputs.dir("src/main/kotlin").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    inputs.dir("src/test/kotlin").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    inputs.dir("demo").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    inputs.dir("docs").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    inputs.dir("src/test/testData").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     listOf("ansible.corpus", "ansible.corpus.report").forEach { key ->
         providers.gradleProperty(key).orNull?.let { systemProperty(key, it) }
     }

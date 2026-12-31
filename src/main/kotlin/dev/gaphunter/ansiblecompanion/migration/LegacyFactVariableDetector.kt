@@ -26,16 +26,23 @@ data class LegacyFactHit(val start: Int, val end: Int, val variable: String) {
  * `ansible_host`, `ansible_user`, `ansible_connection`, `ansible_python_interpreter`,
  * `ansible_check_mode`, `ansible_version` and the `ansible_play_*` magic
  * variables are connection settings and magic variables, not facts, and keep
- * working. An identifier reached through an attribute (`hostvars[h].ansible_os_family`)
+ * working. So does `ansible_local`: ansible-core keeps putting the local facts
+ * there when facts aren't injected, and doesn't deprecate it. An identifier reached through an attribute (`hostvars[h].ansible_os_family`)
  * is left alone, and so is anything inside a quoted string in the expression.
  *
  * Where it looks: inside `{{ }}` / `{% %}`, and in the whole value of the keys
- * whose value is a bare expression (`when`, `failed_when`, `changed_when`, `until`, `that`).
+ * whose value is a bare expression (`when`, `failed_when`, `changed_when`, `until`, `that`, and debug's `var`).
  */
 object LegacyFactVariableDetector {
 
     /** Keys whose value is a Jinja expression written WITHOUT braces. */
     val BARE_EXPRESSION_KEYS = setOf("when", "failed_when", "changed_when", "until", "that")
+
+    /**
+     * The debug module, whose `var` argument is a variable name or an expression written without braces. Only its
+     * `var`: the key means nothing special to another module or under a task's `vars:`.
+     */
+    val DEBUG_MODULES = setOf("debug", "ansible.builtin.debug", "ansible.legacy.debug")
 
     private val FACT_NAMES = setOf(
         "all_ipv4_addresses", "all_ipv6_addresses", "apparmor", "architecture", "bios_date", "bios_vendor", "bios_version",
@@ -44,7 +51,8 @@ object LegacyFactVariableDetector {
         "device_links", "devices", "distribution", "distribution_file_parsed", "distribution_file_path",
         "distribution_file_variety", "distribution_major_version", "distribution_release", "distribution_version", "dns",
         "domain", "effective_group_id", "effective_user_id", "env", "fibre_channel_wwn", "fips", "form_factor", "fqdn",
-        "hostname", "hostnqn", "interfaces", "is_chroot", "iscsi_iqn", "kernel", "kernel_version", "lsb", "lvm", "machine",
+        "hostname", "hostnqn", "interfaces", "is_chroot", "iscsi_iqn", "kernel", "kernel_version", "loadavg", "lsb", "lvm",
+        "machine",
         "machine_id", "memfree_mb", "memory_mb", "memtotal_mb", "mounts", "nodename", "os_family", "pkg_mgr", "proc_cmdline",
         "processor", "processor_cores", "processor_count", "processor_nproc", "processor_threads_per_core",
         "processor_vcpus", "product_name", "product_serial", "product_uuid", "product_version", "python", "python_version",

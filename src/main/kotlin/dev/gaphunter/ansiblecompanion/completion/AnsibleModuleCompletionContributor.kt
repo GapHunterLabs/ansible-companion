@@ -8,8 +8,8 @@ import com.intellij.codeInsight.completion.CompletionType
 import com.intellij.codeInsight.lookup.LookupElementBuilder
 import com.intellij.patterns.PlatformPatterns
 import com.intellij.util.ProcessingContext
-import dev.gaphunter.ansiblecompanion.detection.AnsibleFileDetector
-import dev.gaphunter.ansiblecompanion.licensing.ProGate
+import dev.gaphunter.ansiblecompanion.detection.AnsiblePsiFiles
+import dev.gaphunter.ansiblecompanion.licensing.LicenseCache
 
 /**
  * FQCN-aware completion (`ansible.builtin.*`, `community.general.*`,
@@ -20,7 +20,7 @@ import dev.gaphunter.ansiblecompanion.licensing.ProGate
  * server refuses to run outside WSL on Windows and shells out to real
  * `ansible`/`ansible-lint` for exactly this data).
  *
- * Gated behind ProGate.licensed() (fail-closed): unlicensed users get a single
+ * Gated behind the shared LicenseCache (fail-closed, asked at most once a minute): unlicensed users get a single
  * upsell item instead of the real completions, rather than either a
  * silent no-op or blocking the whole editor -- consistent with how most
  * freemium IntelliJ plugins surface their paid tier.
@@ -56,11 +56,7 @@ class AnsibleModuleCompletionContributor : CompletionContributor() {
                     // override applies at the VirtualFile level, but PSI
                     // completion sees a stale FileType), so the file-type
                     // identity check is not a reliable gate here.
-                    if (!AnsibleFileDetector.pathAloneSignalsAnsible(virtualFile.path) &&
-                        !AnsibleFileDetector.looksLikeAnsible(virtualFile.path, parameters.originalFile.text)
-                    ) {
-                        return
-                    }
+                    if (!AnsiblePsiFiles.isAnsible(parameters.originalFile, virtualFile)) return
                     if (!YamlKeyPositionDetector.isCompletingTopLevelTaskKey(parameters.position)) return
 
                     // A CompletionResultSet's default matching requires the
@@ -70,16 +66,19 @@ class AnsibleModuleCompletionContributor : CompletionContributor() {
                     // "ansible.builtin." WITH the trailing dot -- so the
                     // upsell item's lookup string must also include it
                     // (module.fqcn already does: "ansible.builtin.$shortName").
-                    if (!ProGate.licensed()) {
+                    if (!LicenseCache.isLicensedNow()) {
                         result.addElement(upsellLookupElement(result.prefixMatcher.prefix))
                         return
                     }
 
                     for (module in AnsibleModuleIndex.modules) {
+                        // A deprecated module is still offered, for projects on an older Ansible, struck through and
+                        // with its note in place of its description.
                         result.addElement(
                             LookupElementBuilder.create(module.fqcn)
-                                .withTypeText(module.description, true)
-                                .withLookupString(module.shortName),
+                                .withTypeText(module.deprecation ?: module.description, true)
+                                .withLookupString(module.shortName)
+                                .withStrikeoutness(module.deprecation != null),
                         )
                     }
                 }

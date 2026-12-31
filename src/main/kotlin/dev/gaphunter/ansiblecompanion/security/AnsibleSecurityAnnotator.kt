@@ -4,8 +4,11 @@ import com.intellij.lang.annotation.AnnotationHolder
 import com.intellij.lang.annotation.Annotator
 import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.psi.PsiElement
-import dev.gaphunter.ansiblecompanion.licensing.LicenseCache
 import dev.gaphunter.ansiblecompanion.detection.AnsibleFileDetector
+import dev.gaphunter.ansiblecompanion.detection.AnsiblePsiFiles
+import dev.gaphunter.ansiblecompanion.fixes.FixAllSafetyFindingsInFile
+import dev.gaphunter.ansiblecompanion.fixes.SafetyFixPlanner
+import dev.gaphunter.ansiblecompanion.fixes.SafetyQuickFix
 import org.jetbrains.yaml.psi.YAMLDocument
 import org.jetbrains.yaml.psi.YAMLKeyValue
 import org.jetbrains.yaml.psi.YAMLMapping
@@ -15,7 +18,7 @@ import org.jetbrains.yaml.psi.YAMLSequenceItem
 private val TASK_LIST_OWNER_KEYS = setOf("tasks", "handlers", "pre_tasks", "post_tasks", "block", "rescue", "always")
 
 /**
- * Ansible Companion Pro: static secret/permission hygiene checks on
+ * Free, with no license: static secret/permission hygiene checks on
  * task-shaped YAML sequence items -- secret exposure
  * ([NoLogPasswordDetector], [NoLogVaultIncludeDetector],
  * [ValidateCertsDetector]) and file/shell hygiene
@@ -23,6 +26,9 @@ private val TASK_LIST_OWNER_KEYS = setOf("tasks", "handlers", "pre_tasks", "post
  * [RiskyShellPipeDetector]), plus the rest of ansible-lint's `safety`
  * profile ([PackageLatestDetector], [LatestVersionDetector],
  * [AvoidImplicitCopyContentDetector]).
+ *
+ * A finding with a fix ([SafetyFixPlanner.fixesFor]) carries it, and once per task "Fix all safety findings in this
+ * file" if Fix all fixes it. The fixes are Pro: without a license they are marked "(Pro)" and open the license dialog.
  *
  * Registered `language="yaml"`, same as `JinjaHighlightingAnnotator`.
  * Re-verifies [AnsibleFileDetector] directly against the real
@@ -38,29 +44,32 @@ class AnsibleSecurityAnnotator : Annotator {
 
         val file = element.containingFile ?: return
         val virtualFile = file.virtualFile ?: return
-        if (!AnsibleFileDetector.pathAloneSignalsAnsible(virtualFile.path) &&
-            !AnsibleFileDetector.looksLikeAnsible(virtualFile.path, file.text)
-        ) {
-            return
-        }
+        if (!AnsiblePsiFiles.isAnsible(file, virtualFile)) return
 
-        if (!LicenseCache.isLicensedNow()) return
-
+        // Free with no license check: detection is free, the fixes and the project-wide tools are Pro.
         val (anchor, findings) = computeFindings(sequenceItem) ?: return
+        var fixAllOffered = false
         for (finding in findings) {
-            holder.newAnnotation(HighlightSeverity.WARNING, finding.message)
-                .range(anchor.textRange)
-                .create()
+            var annotation = holder.newAnnotation(HighlightSeverity.WARNING, finding.message).range(anchor.textRange)
+            for (fix in SafetyFixPlanner.fixesFor(sequenceItem, finding.kind)) {
+                annotation = annotation.withFix(SafetyQuickFix(sequenceItem, finding.kind, fix.text))
+            }
+            // Once per task (two fixable findings on one task would list it twice), and only on a finding Fix all
+            // fixes: it never picks a mode.
+            if (!fixAllOffered && SafetyFixPlanner.plan(sequenceItem, finding.kind) != null) {
+                annotation = annotation.withFix(FixAllSafetyFindingsInFile(file))
+                fixAllOffered = true
+            }
+            annotation.create()
         }
     }
 
     /**
-     * Everything `annotate()` does except the license gate and the
+     * Everything `annotate()` does except the file check and the
      * `AnnotationHolder` calls -- split out so tests can exercise the
      * real task-positioning + extraction + detector pipeline against
-     * real PSI without needing a real `LicensingFacade` (always
-     * unlicensed in `BasePlatformTestCase`) or a real `AnnotationHolder`
-     * (only obtainable from a live highlighting pass).
+     * real PSI without a real `AnnotationHolder` (only obtainable from
+     * a live highlighting pass).
      */
     fun computeFindings(sequenceItem: YAMLSequenceItem): Pair<PsiElement, List<SecurityFinding>>? {
         if (!isTaskPositioned(sequenceItem)) return null
@@ -82,7 +91,7 @@ class AnsibleSecurityAnnotator : Annotator {
         )
         if (findings.isEmpty()) return null
 
-        val anchor = sequenceItem.keysValues.first { it.keyText == moduleName }.key ?: return null
+        val anchor = sequenceItem.keysValues.last { it.keyText == moduleName }.key ?: return null
         return anchor to findings
     }
 

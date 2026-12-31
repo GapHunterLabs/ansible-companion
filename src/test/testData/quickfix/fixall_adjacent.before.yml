@@ -1,0 +1,7 @@
+- name: download with credentials
+  ansible.builtin.get_url:
+    url: https://example.com/a.tgz
+    dest: /tmp/a.tgz
+    mode: "0644"
+    url_password: "{{ pw }}"
+    validate_certs: false

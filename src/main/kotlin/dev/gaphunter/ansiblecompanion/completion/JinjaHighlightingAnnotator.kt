@@ -8,7 +8,9 @@ import com.intellij.openapi.editor.colors.TextAttributesKey
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiElement
 import dev.gaphunter.ansiblecompanion.detection.AnsibleFileDetector
+import dev.gaphunter.ansiblecompanion.detection.AnsiblePsiFiles
 import dev.gaphunter.ansiblecompanion.licensing.LicenseCache
+import org.jetbrains.yaml.psi.YAMLScalar
 
 /**
  * Highlights `{{ }}`/`{% %}`/`{# #}` Jinja2 regions inside Ansible YAML
@@ -16,14 +18,12 @@ import dev.gaphunter.ansiblecompanion.licensing.LicenseCache
  * [JinjaExpressionDetector]'s pure text scan -- no real Jinja2 engine,
  * no dependency on Python/Ansible being installed.
  *
- * Deliberately operates on generic [PsiElement] leaves rather than the
- * YAML plugin's own `YAMLScalar` PSI type: scanning raw leaf text avoids
- * needing to reason about YAML's quoting/escaping rules (a double-quoted
- * scalar's "logical" text and its raw source text differ), and it means
- * this file has no compile-time dependency on YAML-plugin-specific PSI
- * classes at all. `element.firstChild != null` is used to skip composite
- * (non-leaf) nodes, since visiting every level of the PSI tree would
- * re-scan and re-annotate the same text repeatedly.
+ * Scans the raw source text of each YAML value (`YAMLScalar`) as a whole,
+ * so an expression that runs over several lines of one value is one
+ * region; raw text avoids reasoning about YAML's quoting and escaping (a
+ * double-quoted scalar's "logical" text and its raw source text differ).
+ * Leaves outside a value (keys, comments) are scanned one by one, and
+ * every other composite node is skipped, so no text is annotated twice.
  *
  * Registered with `language="yaml"` on the `<annotator>` extension so the
  * platform only ever invokes this for YAML files. Deliberately re-runs
@@ -45,19 +45,21 @@ object AnsibleHighlighting {
 
 class JinjaHighlightingAnnotator : Annotator {
     override fun annotate(element: PsiElement, holder: AnnotationHolder) {
-        if (element.firstChild != null) return
+        // A YAML value is scanned whole, once: an expression can run over several of its lines (a block scalar, or a
+        // plain or quoted one that wraps), and each line is a leaf of its own. Any other leaf (a key, a comment) is
+        // scanned on its own, as before; other composite elements are skipped so no text is scanned twice.
+        if (element !is YAMLScalar) {
+            if (element.firstChild != null || element.parent is YAMLScalar) return
+        }
+        // Pro: without a license nothing below runs, not even the file check.
+        if (!LicenseCache.isLicensedNow()) return
         val file = element.containingFile ?: return
         val virtualFile = file.virtualFile ?: return
         // Same reasoning as AnsibleModuleCompletionContributor: don't trust
         // file.fileType == AnsibleYamlFileType, it can lag behind
         // AnsibleFileTypeOverrider's result for the lifetime of an
         // already-open PSI file. Re-run the same detector directly instead.
-        if (!AnsibleFileDetector.pathAloneSignalsAnsible(virtualFile.path) &&
-            !AnsibleFileDetector.looksLikeAnsible(virtualFile.path, file.text)
-        ) {
-            return
-        }
-        if (!LicenseCache.isLicensedNow()) return
+        if (!AnsiblePsiFiles.isAnsible(file, virtualFile)) return
 
         val elementStart = element.textRange.startOffset
         val scan = JinjaExpressionDetector.scan(element.text)

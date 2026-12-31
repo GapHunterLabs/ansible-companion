@@ -1,0 +1,4 @@
+{
+  "ansible.builtin.apt_key": "Deprecated: removed in ansible-core 2.25. Use ansible.builtin.deb822_repository.",
+  "ansible.builtin.apt_repository": "Deprecated: removed in ansible-core 2.25. Use ansible.builtin.deb822_repository."
+}
