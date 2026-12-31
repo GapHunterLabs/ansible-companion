@@ -55,6 +55,29 @@
   file is Ansible was decided by copying its whole text for each YAML item
   the checks visited. It is now decided once per change to the file, and
   again after a rename or a move.
+- **YAML anchors, aliases and merge keys are read the way Ansible reads
+  them.** Arguments shared with an alias (`copy: *shared`) or merged in
+  with `<<: *defaults` are checked, and a task can take `no_log` from a
+  merge, also on a block. A key written on the task wins over a merged
+  one, and in a merge list the earlier mapping wins. A file created with
+  its mode in an anchor is no longer reported as having no mode. Where an
+  alias or a merge can't be read, such as an alias with no anchor before
+  it, a check that warns about something missing says nothing, and no
+  quick fix is offered on an alias, so a fix never edits a value other
+  tasks share.
+- **The migration check reads debug's `var`.** `var: ansible_distribution`
+  in a `debug` task is an expression without braces, and is now reported
+  like a `when:` condition. `ansible_loadavg` is now reported too.
+  `ansible_local` is still left alone: ansible-core keeps setting it when
+  facts aren't injected.
+- **`group_vars` and `host_vars` are Ansible files wherever they sit.**
+  They were recognised only below a `playbooks` folder. A file right inside
+  one, or in its folder per group or host, is now checked next to any
+  inventory.
+- **A role kept as its own repository is recognised.** Without a `roles`
+  folder above it, a file in the role's `tasks`, `handlers`, `defaults`,
+  `vars`, `meta` or `library` folder now counts when the role has a
+  `meta/main.yml`.
 
 ## [2026.6.2]
 

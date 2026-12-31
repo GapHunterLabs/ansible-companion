@@ -32,6 +32,8 @@ object NoLogVaultIncludeDetector {
         val module = task.moduleName ?: return null
         if (module !in INCLUDE_VARS_MODULES) return null
         if (task.hasNoLog || noLogInherited) return null
+        // no_log may sit in an alias or a merge that couldn't be read.
+        if (!task.readInFull) return null
         val fileRef = task.parameters["file"] ?: task.parameters["dir"] ?: task.moduleFreeForm ?: return null
         if (!VAULT_SHAPED_NAME.containsMatchIn(fileRef)) return null
         return SecurityFinding(

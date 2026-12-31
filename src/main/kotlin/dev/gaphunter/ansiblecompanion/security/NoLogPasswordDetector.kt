@@ -54,6 +54,8 @@ object NoLogPasswordDetector {
     fun check(task: AnsibleTask, noLogInherited: Boolean): SecurityFinding? {
         val module = task.moduleName ?: return null
         if (task.hasNoLog || noLogInherited) return null
+        // no_log may sit in an alias or a merge that couldn't be read.
+        if (!task.readInFull) return null
         val passwordParams = PASSWORD_SHAPED_PARAMS[module]
         if (passwordParams != null && passwordParams.any { it in task.parameters }) {
             return SecurityFinding(

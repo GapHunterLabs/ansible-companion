@@ -37,6 +37,9 @@ object AnsibleTaskKeywords {
      */
     val PLAY_KEYS: Set<String> = setOf("hosts", "import_playbook", "ansible.builtin.import_playbook", "ansible.legacy.import_playbook")
 
+    /** YAML's merge key (`<<: *defaults`): it brings another mapping's keys in, and is never a module. */
+    const val MERGE_KEY = "<<"
+
     fun isReservedKeyword(key: String): Boolean =
         key in RESERVED || key.startsWith("with_")
 
@@ -46,10 +49,11 @@ object AnsibleTaskKeywords {
      * none (a task with only reserved keys, e.g. a bare `name:`/`when:`
      * block with nothing to run -- malformed Ansible, but not our job
      * to flag that) or more than one candidate (ambiguous; safer to
-     * report nothing than to guess wrong for a security check).
+     * report nothing than to guess wrong for a security check). The merge key
+     * is never a candidate.
      */
     fun moduleKeyAmong(keys: Collection<String>): String? {
-        val candidates = keys.filter { !isReservedKeyword(it) && it !in GROUPING_CONSTRUCTS }
+        val candidates = keys.filter { !isReservedKeyword(it) && it !in GROUPING_CONSTRUCTS && it != MERGE_KEY }
         return candidates.singleOrNull()
     }
 }
