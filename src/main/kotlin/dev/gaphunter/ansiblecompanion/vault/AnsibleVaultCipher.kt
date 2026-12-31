@@ -26,7 +26,7 @@ import javax.crypto.spec.SecretKeySpec
  * explicit UTF-8 bytes, byte-for-byte matching the reference.
  *
  * Verified against a real test vector taken from ansible/ansible's own
- * test suite (test/units/parsing/vault/test_vault.py) — see
+ * test suite (test/units/parsing/vault/test_vault.py): see
  * AnsibleVaultCipherTest.
  */
 object AnsibleVaultCipher {

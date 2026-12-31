@@ -12,7 +12,7 @@ import org.jetbrains.yaml.psi.YAMLValue
 
 /**
  * Real platform test (spins up a lightweight in-memory project/editor,
- * headless) instead of runIde with mouse clicks — verifies that the
+ * headless) instead of runIde with mouse clicks. It verifies that the
  * action actually replaces the document's text, not just that the
  * cipher itself is correct (AnsibleVaultCipherTest already proves that
  * against the official vector).

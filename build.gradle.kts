@@ -36,8 +36,12 @@ tasks.processResources {
 // Precision run on a real corpus (see AnsibleCorpusPrecisionTest): only when -Pansible.corpus=<dir> is given.
 tasks.withType<Test>().configureEach {
     // Tests read these from disk. As inputs, a change to any of them runs the tests again instead of taking their
-    // results from the build cache.
-    inputs.files("README.md", "PRIVACY.md", "gradle.properties", "build.gradle.kts").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    // results from the build cache. The sources are inputs too: a test reads their comments, which a change can touch
+    // without changing a compiled class.
+    inputs.files("README.md", "PRIVACY.md", "CHANGELOG.md", "KNOWN_ISSUES.md", "SECURITY.md", "gradle.properties", "build.gradle.kts", "settings.gradle.kts").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    inputs.dir(".github").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    inputs.dir("src/main/kotlin").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    inputs.dir("src/test/kotlin").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     inputs.dir("demo").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     inputs.dir("src/test/testData").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     listOf("ansible.corpus", "ansible.corpus.report").forEach { key ->

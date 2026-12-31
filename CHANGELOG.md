@@ -6,7 +6,7 @@
 
 ### Added
 
-- **Quick fixes for five of the safety checks (Pro).** From a warning's
+- **Quick fixes for six of the nine safety checks (Pro).** From a warning's
   quick-fix menu (Alt+Enter), a fix adds `no_log: true` to a task that
   passes a password or loads a vault file, sets `validate_certs: true`,
   quotes a decimal mode as the octal it looks like (`mode: 755` becomes
@@ -23,9 +23,10 @@
   review, or a SARIF 2.1.0 log for code scanning tools. Each finding comes
   with its file, its line and the message the editor shows, under a summary
   of the nine checks. The report covers the Ansible files under the project
-  folder and leaves out excluded folders, and it names any YAML file the IDE
-  couldn't read as YAML, such as one over its size limit. Without a license
-  the actions are marked "(Pro)" and open the license dialog.
+  folder and leaves out excluded folders. The Markdown report also says how
+  many YAML files weren't checked because the IDE doesn't read them as YAML,
+  such as one over its size limit. Without a license the actions are marked
+  "(Pro)" and open the license dialog.
 - **Safety baseline (Pro).** Tools | Ansible Safety Report | Save Findings
   as Baseline writes the findings the project has today to
   `.gaphunter-ansible-baseline.json` in the project folder, to commit with
@@ -279,11 +280,11 @@
   normal inspection, so it can be turned off or re-leveled.
 - The rest of `ansible-lint`'s `safety` profile (Ansible Companion Pro),
   still with no binary required:
-  - A package manager task with `state: latest` (`package-latest`) — fine with
+  - A package manager task with `state: latest` (`package-latest`): fine with
     `update_only: true` (dnf/yum) or `only_upgrade: true` (apt); a `state`
     given by a Jinja expression is never flagged; the old `key=value` style is
     read for these tasks.
-  - `git` with `version: HEAD`, or `hg` with `revision: tip` (`latest`) —
+  - `git` with `version: HEAD`, or `hg` with `revision: tip` (`latest`):
     only an explicit reference is reported, not an omitted version.
   - A dict or list as `copy`'s `content` (`avoid-implicit[copy-content]`).
 
@@ -299,13 +300,13 @@
 - Three more security hygiene checks (Ansible Companion Pro), from
   `ansible-lint`'s `safety` profile and still with no binary required:
   - A file or directory created without an explicit `mode`
-    (`risky-file-permissions`) — skipped where no file is actually
+    (`risky-file-permissions`): skipped where no file is actually
     created, including `file` with its default state.
   - An unquoted decimal `mode: 755`, which YAML reads as 755 decimal
-    and sets permissions 01363 (`risky-octal`) — only when the
+    and sets permissions 01363 (`risky-octal`), only when the
     resulting permissions are actually nonsensical.
   - A `shell` pipeline without `set -o pipefail`
-    (`risky-shell-pipe`) — `||`, Jinja filters, and `|` inside quotes
+    (`risky-shell-pipe`): `||`, Jinja filters, and `|` inside quotes
     aren't mistaken for pipes.
 
 ### Fixed
@@ -317,7 +318,7 @@
   check (e.g. `args: { validate_certs: false }`).
 - The README credited the vault-shaped `include_vars` check to
   `ansible-lint`'s `safety` profile. It has no `ansible-lint`
-  equivalent — it's backed by CVE-2024-8775. Each check's actual
+  equivalent: it's backed by CVE-2024-8775. Each check's actual
   source is now listed individually.
 
 ## [2026.3.0]
@@ -325,14 +326,14 @@
 ### Added
 
 - Security hygiene checks (Ansible Companion Pro): three static checks
-  with no `ansible-lint`/`ansible-core` binary required — a
+  with no `ansible-lint`/`ansible-core` binary required: a
   password-shaped argument set without `no_log` (CVE-2021-20191), an
   `include_vars` load of a vault/secret-shaped filename without
   `no_log` (CVE-2024-8775), and a hardcoded `validate_certs: false`.
   `no_log` inherited from an enclosing `block:`/`rescue:`/`always:` is
   correctly recognized as protection. Standard mechanism used
   catalog-wide since 2026-08-24 applies here too (review/star CTA
-  stays unaffected — these checks never trigger it, same as every
+  stays unaffected: these checks never trigger it, same as every
   other passive inspection).
 
 ## [2026.2.1]
@@ -349,14 +350,14 @@
 ### Added
 
 - Ctrl+Click / Ctrl+B navigation (Ansible Companion Pro) from a role
-  reference straight to that role's `tasks/main.yml` — works from a
+  reference straight to that role's `tasks/main.yml`: works from a
   `roles:` list entry and from `include_role`/`import_role`'s `name:`
   key. The first concrete piece of "role support", listed as pending
   since the very first release.
 - FQCN-aware completion (Ansible Companion Pro) now also covers
   `community.general` (566 modules, 11 deprecated modules excluded at
   fetch time) and `ansible.posix` (14 modules), on top of the existing
-  69 `ansible.builtin` modules — 649 total, up from 69. Each module's
+  69 `ansible.builtin` modules, 649 total, up from 69. Each module's
   description is its real `short_description` from the module's own
   `DOCUMENTATION` docstring in the upstream
   `ansible-collections/community.general` and
@@ -366,7 +367,7 @@
 ### Changed
 
 - `AnsibleModule` now carries an explicit `namespace` field instead of
-  hardcoding `ansible.builtin.` as the FQCN prefix — internal-only
+  hardcoding `ansible.builtin.` as the FQCN prefix: internal-only
   change, no user-facing behavior difference for existing
   `ansible.builtin.*` completions.
 
@@ -375,7 +376,7 @@
 ### Fixed
 
 - Removed internal Marketplace account/support details that had been
-  mistakenly documented in this changelog and in `plugin.xml` — no
+  mistakenly documented in this changelog and in `plugin.xml`: no
   user-facing change.
 
 ## [2026.1.0]
@@ -384,7 +385,7 @@
 
 - **Version scheme**: this plugin now versions as `YYYY.MINOR.PATCH`
   (JetBrains's own convention for Paid/Freemium plugins) instead of
-  semver (`0.1.x`) — required by a hard Marketplace validation rule:
+  semver (`0.1.x`), required by a hard Marketplace validation rule:
   `<product-descriptor>`'s `release-version` must share its leading
   digits with the plugin's own version (`release-version=20261` only
   validates against a plugin version starting `2026.1`), confirmed by
@@ -394,7 +395,7 @@
 ### Added
 
 - `<product-descriptor>` in `plugin.xml`, required to complete the
-  Freemium pricing model JetBrains approved for this plugin —
+  Freemium pricing model JetBrains approved for this plugin:
   `optional="true"` is the attribute that keeps this Freemium rather
   than fully Paid: the plugin still installs and runs with no license
   at all, only the Pro-tier features gate on
@@ -415,12 +416,12 @@
 ### Added
 
 - FQCN-aware completion for `ansible.builtin.*` modules (69 bundled
-  modules with real descriptions), scoped to YAML task-key positions —
+  modules with real descriptions), scoped to YAML task-key positions:
   the paid Ansible Companion Pro tier. Unlicensed users see a single
   upsell item instead of the real completions.
 - Jinja2 (`{{ }}`/`{% %}`/`{# #}`) syntax highlighting inside Ansible
 
-  YAML scalars, also part of the Pro tier — pure text-scan detection, no
+  YAML scalars, also part of the Pro tier: pure text-scan detection, no
   real Jinja2 engine or Python dependency.
 
 ### Fixed
@@ -428,15 +429,15 @@
 - Infinite recursion (`StackOverflowError`) in the Ansible file
   detector: it read file content via `VirtualFile.contentsToByteArray()`,
   which internally re-invokes every registered `FileTypeOverrider`
-  (including itself) — switched to `getInputStream()`, which doesn't
+  (including itself): switched to `getInputStream()`, which doesn't
   touch file-type resolution at all.
 - FQCN completion never fired for the single most common case (a
-  brand-new task, no `:` typed yet) — the YAML-key-position guard only
+  brand-new task, no `:` typed yet): the YAML-key-position guard only
   checked for an already-parsed `YAMLKeyValue`, which doesn't exist
   until the colon is typed.
 - Completion/highlighting guards trusted `PsiFile.fileType == AnsibleYamlFileType`,
   which can silently disagree with `FileTypeOverrider`'s own result for
-  the lifetime of an already-open file — both now re-run the same
+  the lifetime of an already-open file: both now re-run the same
   detection heuristic directly instead.
 - The unlicensed upsell completion item was being added to the result
   set but never rendered: its lookup string didn't satisfy the
@@ -446,14 +447,14 @@
 - `CheckLicense.showRegisterDialog()` (ported from JetBrains's own
   reference license-verification plugin) called an `ActionUtil`
   overload only available from IDE 244 onward, breaking compatibility
-  with this plugin's own `sinceBuild=243` — replaced with
+  with this plugin's own `sinceBuild=243`: replaced with
   `ActionUtil.invokeAction(AnAction, DataContext, ...)` after two other
   candidates were each confirmed wrong by a real `verifyPlugin` run
   (one didn't exist pre-244, the other is `@ApiStatus.OverrideOnly` and
   can't be invoked by client code).
 - `FileTypeOverrider` (the interface `AnsibleFileTypeOverrider`
   implements) is itself `@ApiStatus.Experimental` with no
-  non-experimental alternative for this use case — `EXPERIMENTAL_API_USAGES`
+  non-experimental alternative for this use case: `EXPERIMENTAL_API_USAGES`
   removed from this plugin's `verifyPlugin` failure gate as a
   documented, deliberate exception.
 
@@ -463,7 +464,7 @@
 
 - Added a strict local `verifyPlugin` gate (catches
   `@ApiStatus.OverrideOnly`/`Internal`/`Experimental` API usage and
-  compatibility problems before Marketplace's own verifier would) — no
+  compatibility problems before Marketplace's own verifier would): no
   user-visible change, confirmed passing clean against all 6 target IDEs.
 
 ## [0.1.3]
@@ -478,7 +479,7 @@
 
 - The plugin description and both action tooltips (in `plugin.xml`) were
   still hardcoded in Spanish, the same issue fixed in 0.1.1 for the
-  dialogs — now in English, consistent with the rest of the listing.
+  dialogs, now in English, consistent with the rest of the listing.
 
 ## [0.1.1]
 
@@ -494,10 +495,10 @@
 
 - Encrypt/decrypt Ansible Vault (1.1/AES256) on the editor selection, via
   the context menu. Own implementation with `javax.crypto` (no
-  `ansible-vault` installed, no new dependencies) — verified against the
+  `ansible-vault` installed, no new dependencies): verified against the
   real test vector from `ansible/ansible`
   (`test/units/parsing/vault/test_vault.py`).
-- `sinceBuild=243`, open `untilBuild` — avoids dying from a narrow
+- `sinceBuild=243`, open `untilBuild`: avoids dying from a narrow
   `untilBuild`.
 
 ### On hold for 0.2.0
