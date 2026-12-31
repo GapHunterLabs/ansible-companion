@@ -37,7 +37,7 @@ tasks.processResources {
 tasks.withType<Test>().configureEach {
     // Tests read these from disk. As inputs, a change to any of them runs the tests again instead of taking their
     // results from the build cache.
-    inputs.files("README.md", "gradle.properties").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    inputs.files("README.md", "PRIVACY.md", "gradle.properties", "build.gradle.kts").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     inputs.dir("demo").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     inputs.dir("src/test/testData").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     listOf("ansible.corpus", "ansible.corpus.report").forEach { key ->
